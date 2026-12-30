@@ -176,8 +176,8 @@ export async function syncTiendanubeCatalog(
   const bySku = new Map<string, { price: number; stock: number }>();
   const byName = new Map<string, { price: number; stock: number }>();
   for (const p of localProducts) {
-    if (p.sku) bySku.set(p.sku.trim().toUpperCase(), { price: Number(p.price), stock: p.stock });
-    byName.set(p.name.trim().toLowerCase(), { price: Number(p.price), stock: p.stock });
+    if (p.sku) bySku.set(p.sku.trim().toUpperCase(), { price: Number(p.price), stock: Number(p.stock) });
+    byName.set(p.name.trim().toLowerCase(), { price: Number(p.price), stock: Number(p.stock) });
     for (const v of p.variants) {
       if (v.sku) bySku.set(v.sku.trim().toUpperCase(), { price: Number(v.price ?? p.price), stock: v.stock });
     }
@@ -416,8 +416,8 @@ export async function syncMercadoLibreCatalog(
   const bySku = new Map<string, { price: number; stock: number }>();
   const byName = new Map<string, { price: number; stock: number }>();
   for (const p of localProducts) {
-    if (p.sku) bySku.set(p.sku.trim().toUpperCase(), { price: Number(p.price), stock: p.stock });
-    byName.set(p.name.trim().toLowerCase(), { price: Number(p.price), stock: p.stock });
+    if (p.sku) bySku.set(p.sku.trim().toUpperCase(), { price: Number(p.price), stock: Number(p.stock) });
+    byName.set(p.name.trim().toLowerCase(), { price: Number(p.price), stock: Number(p.stock) });
   }
 
   let matched = 0;

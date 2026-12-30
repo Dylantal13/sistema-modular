@@ -54,8 +54,8 @@ export async function deductRecipeIngredientsTx(
       } else {
         usageByIngredient.set(r.ingredientId, {
           name: r.ingredient.name,
-          currentStock: r.ingredient.stock,
-          minStock: r.ingredient.minStock,
+          currentStock: Number(r.ingredient.stock),
+          minStock: Number(r.ingredient.minStock),
           consume: needed,
         });
       }

@@ -356,6 +356,11 @@ router.patch('/:id', async (req: Request, res: Response) => {
     const supplier = await prisma.supplier.findFirst({ where: { id: supplierId, tenantId } });
     if (!supplier) { res.status(404).json({ error: 'Proveedor no encontrado' }); return; }
 
+    if (items.some((i) => !i.productId)) {
+      res.status(400).json({ error: 'Todos los ítems al editar una compra deben estar asociados a un producto existente' });
+      return;
+    }
+
     const existingIds = Array.from(new Set(items.map((i) => i.productId).filter((id): id is string => Boolean(id))));
     const existingProducts = existingIds.length > 0
       ? await prisma.product.findMany({ where: { id: { in: existingIds }, tenantId } })
@@ -399,8 +404,14 @@ router.patch('/:id', async (req: Request, res: Response) => {
     });
 
     const updated = await prisma.$transaction(async (tx) => {
-      // 1. Revertir stock de los ítems anteriores
-      for (const oldIt of existing.items) {
+      const currentPurchase = await tx.purchase.findFirst({
+        where: { id: existing.id, tenantId, deletedAt: null },
+        include: { items: true },
+      });
+      if (!currentPurchase) return null;
+
+      // 1. Revertir stock de los ítems anteriores (leídos dentro de la transacción)
+      for (const oldIt of currentPurchase.items) {
         const prod = await tx.product.findFirst({ where: { id: oldIt.productId, tenantId }, select: { id: true, stock: true } });
         if (prod) {
           const nextStock = Math.max(0, round3(Number(prod.stock) - Number(oldIt.quantity)));
@@ -514,6 +525,11 @@ router.patch('/:id', async (req: Request, res: Response) => {
       return p;
     });
 
+    if (!updated) {
+      res.status(404).json({ error: 'Compra no encontrada o ya eliminada' });
+      return;
+    }
+
     await prisma.auditLog.create({
       data: {
         tenantId,
@@ -535,20 +551,24 @@ router.patch('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/purchases/:id — Eliminar una compra y revertir el stock sumado en Inventario
+// DELETE /api/purchases/:id — Eliminar una compra y revertir el stock sumado en Inventario (atómico)
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
-    const existing = await prisma.purchase.findFirst({
-      where: { id: req.params.id, tenantId, deletedAt: null },
-      include: { items: true },
-    });
-    if (!existing) {
-      res.status(404).json({ error: 'Compra no encontrada' });
-      return;
-    }
+    const deletedMeta = await prisma.$transaction(async (tx) => {
+      // Reclamo atómico para evitar doble reversión de stock ante requests concurrentes
+      const claimed = await tx.purchase.updateMany({
+        where: { id: req.params.id, tenantId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (claimed.count === 0) return null;
 
-    await prisma.$transaction(async (tx) => {
+      const existing = await tx.purchase.findFirst({
+        where: { id: req.params.id, tenantId },
+        include: { items: true },
+      });
+      if (!existing) return null;
+
       for (const it of existing.items) {
         const prod = await tx.product.findFirst({ where: { id: it.productId, tenantId }, select: { id: true, stock: true } });
         if (prod) {
@@ -559,11 +579,18 @@ router.delete('/:id', async (req: Request, res: Response) => {
           });
         }
       }
-      await tx.purchase.update({
-        where: { id: existing.id },
-        data: { deletedAt: new Date() },
-      });
+      return {
+        id: existing.id,
+        supplierId: existing.supplierId,
+        total: Number(existing.total),
+        itemsCount: existing.items.length,
+      };
     });
+
+    if (!deletedMeta) {
+      res.status(404).json({ error: 'Compra no encontrada' });
+      return;
+    }
 
     await prisma.auditLog.create({
       data: {
@@ -571,12 +598,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
         userId,
         action: 'DELETE',
         entity: 'Purchase',
-        entityId: existing.id,
-        oldValues: { supplierId: existing.supplierId, total: Number(existing.total), itemsCount: existing.items.length },
+        entityId: deletedMeta.id,
+        oldValues: { supplierId: deletedMeta.supplierId, total: deletedMeta.total, itemsCount: deletedMeta.itemsCount },
       },
     });
 
-    res.json({ ok: true, id: existing.id });
+    res.json({ ok: true, id: deletedMeta.id });
   } catch (err: unknown) {
     console.error(err);
     res.status(500).json({ error: 'Error interno del servidor' });

@@ -71,7 +71,8 @@ router.get('/tn/callback', async (req: Request, res: Response) => {
 // POST /api/ecommerce/tn/webhook — Webhooks de pedidos, envíos y privacidad (LGPD) de Tiendanube
 router.post('/tn/webhook', async (req: Request, res: Response) => {
   try {
-    const rawBody = JSON.stringify(req.body ?? {});
+    const rawBuf = (req as Request & { rawBody?: Buffer }).rawBody;
+    const rawBody = rawBuf ? rawBuf.toString('utf8') : JSON.stringify(req.body ?? {});
     const sig = req.headers['x-linkedstore-hmac-sha256'] as string | undefined;
     // Responder 200 a eventos obligatorios de privacidad LGPD
     const event = String(req.body?.event || '').toLowerCase();

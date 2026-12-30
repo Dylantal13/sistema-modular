@@ -37,7 +37,9 @@ export function middleware(request: NextRequest) {
       return NextResponse.next();
     }
 
-    const platformToken = request.cookies.get('platform_token')?.value;
+    const platformToken =
+      request.cookies.get('sm_platform_session')?.value ||
+      request.cookies.get('platform_token')?.value;
     if (!platformToken) {
       const loginUrl = new URL('/platform/login', request.url);
       return NextResponse.redirect(loginUrl);

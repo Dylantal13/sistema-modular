@@ -45,6 +45,22 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `security/fix(audit-v4)` (00:49) — Auditoría integral v4.1: blindaje pedidos/compras, SuperAdmin `HttpOnly`, stock `Decimal(12,3)`, `rawBody` HMAC, `Dockerfile.api` limpio y `npm audit fix` (0 críticas)
+- **Integridad de dinero y stock (`apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/purchases.routes.ts`):**
+  - `PATCH /api/menu/orders/:id` (`DB-04`): bloquea con `409 Conflict` la modificación de pedidos ya cobrados (`saleId != null`) o entregados (`DELIVERED`), preserva `deliveryFee` al recalcular `nextTotal` y sincroniza `DeliveryRouteStop.amountToCollect` dentro de `$transaction`.
+  - `DELETE /api/purchases/:id` y `PATCH /api/purchases/:id` (`DB-05`): reclamo atómico `updateMany({ deletedAt: null })` dentro de `$transaction` para impedir doble reversión de stock ante requests concurrentes; validación explícita `400` de `productId` y lectura intra-transacción en `PATCH`.
+- **Precisión de Stock en DB (`packages/database/prisma/schema.prisma`, migración `20261230004000_stock_quantity_decimal`, `apps/api/src/**`):**
+  - (`DB-03`): migradas `Product.stock`, `Product.minStock`, `PurchaseItem.quantity` y `PurchaseItem.remainingQuantity` de `Float` a `Decimal(12, 3)` de forma no destructiva (`USING ROUND(...::numeric, 3)`), adaptando las lecturas numéricas en API.
+- **Seguridad y Supply Chain (`apps/api/src/index.ts`, `apps/api/src/routes/ecommerce.routes.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/web/src/middleware.ts`, `apps/web/src/context/PlatformAuthContext.tsx`, `package-lock.json`):**
+  - (`SEC-07`): agregado `POST /api/platform/logout`, `middleware.ts` validando `sm_platform_session` y eliminada toda persistencia JS de `platform_token`.
+  - (`SEC-08`): capturado `req.rawBody` (`Buffer`) en `express.json({ verify })` y usado en `verifyTiendanubeHmac`.
+  - (`SEC-01`): `npm audit fix --legacy-peer-deps` bajó de 26 vulnerabilidades (1 crítica) a **0 críticas** (9 remanentes solo major/breaking).
+- **Infraestructura y UX (`Dockerfile.api`, `apps/web/src/app/(dashboard)/rutas/page.tsx`):**
+  - (`INF-01`): removido el workaround temporal `prisma migrate resolve --rolled-back` de `Dockerfile.api`.
+  - (`UI-01`): centrado correctamente `MarqueeInput` (lupa y placeholder) en Rutas.
+- **Documentación y verificación:** Actualizados `docs/AUDITORIA_ACTUAL.md` y `docs/ESTADO_PROYECTO.md`. Verificados en verde: `db:generate` (`0`), `npm test --workspace=apps/api` (`0`, 6/6), `tsc --noEmit` Web (`0`), `eslint src --quiet` (`0`) y `npm run build --workspace=apps/web` (`0`, 76/76 rutas).
+- **Archivos:** `CHANGELOG.md`, `Dockerfile.api`, `package-lock.json`, `docs/AUDITORIA_ACTUAL.md`, `docs/ESTADO_PROYECTO.md`, `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261230004000_stock_quantity_decimal/migration.sql`, `apps/api/src/index.ts`, `apps/api/src/lib/franchise-network.ts`, `apps/api/src/lib/menu-stock.ts`, `apps/api/src/lib/recipe-stock.ts`, `apps/api/src/routes/auto-purchases.routes.ts`, `apps/api/src/routes/ecommerce.routes.ts`, `apps/api/src/routes/franchise.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/platform.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/purchases.routes.ts`, `apps/api/src/services/ecommerce-channels.service.ts`, `apps/web/src/middleware.ts`, `apps/web/src/context/PlatformAuthContext.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`.
+
 ### `fix(platform-tenant-hooks-order)` (00:14) — Fix `react-hooks/rules-of-hooks` en ficha de cliente SuperAdmin (`CI lint`)
 - **SuperAdmin → Ficha de cliente (`apps/web/src/app/platform/tenants/[id]/page.tsx`):**
   - Movido `useMemo` de `liveCustomTotal` antes de los `return` tempranos (`if (loading)` / `if (error || !tenant)`) para cumplir `react-hooks/rules-of-hooks` y dejar `eslint src --quiet` y `tsc --noEmit` en 0 errores.

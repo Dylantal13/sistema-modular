@@ -167,7 +167,12 @@ app.use(cors({
 app.use(httpLogger);
 app.use(perfMonitor.middleware);
 app.use(gzipCompression);
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({
+  limit: '6mb',
+  verify: (req, _res, buf) => {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+  },
+}));
 
 // Global rate limiter — 200 req/min per IP
 app.use(rateLimit({

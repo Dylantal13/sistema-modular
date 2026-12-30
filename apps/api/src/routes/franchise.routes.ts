@@ -865,7 +865,7 @@ async function creditTransferredStockTx(
     imageUrl: string | null;
     price: any;
     costPrice: any;
-    minStock: number;
+    minStock: any;
     category: { name: string; scope: string } | null;
   },
   quantity: number,
@@ -1065,8 +1065,8 @@ router.post('/transfers', async (req: Request, res: Response) => {
       res.status(404).json({ error: 'Producto no encontrado en la tienda de origen' });
       return;
     }
-    if (sourceProduct.stock < data.quantity) {
-      res.status(400).json({ error: `Stock insuficiente en ${fromBranch.name} (disponible: ${sourceProduct.stock})` });
+    if (Number(sourceProduct.stock) < data.quantity) {
+      res.status(400).json({ error: `Stock insuficiente en ${fromBranch.name} (disponible: ${Number(sourceProduct.stock)})` });
       return;
     }
 
@@ -1288,7 +1288,7 @@ router.get('/stock-lookup', async (req: Request, res: Response) => {
 
     const byTenant = new Map<string, typeof matchedProducts>();
     for (const p of matchedProducts) {
-      const hasAvail = p.variants.length > 0 || p.stock > 0;
+      const hasAvail = p.variants.length > 0 || Number(p.stock) > 0;
       if (!hasAvail) continue;
       const arr = byTenant.get(p.tenantId) ?? [];
       arr.push(p);

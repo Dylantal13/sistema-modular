@@ -123,8 +123,8 @@ export async function deductProductStockTx(
           data: { stock: { decrement: quantity } },
           select: { stock: true },
         });
-        if (updated.stock < 0) {
-          discrepancies.push(`Stock en negativo para "${product.name}" (${updated.stock})`);
+        if (Number(updated.stock) < 0) {
+          discrepancies.push(`Stock en negativo para "${product.name}" (${Number(updated.stock)})`);
         }
       }
     }

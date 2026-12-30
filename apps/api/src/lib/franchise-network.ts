@@ -185,13 +185,13 @@ export async function detectSharedInventoryNeeds(
         missingQty: it.quantity,
         sourceTenantId: prod.tenantId,
         sourceTenantName: prod.tenant?.name ?? 'Tienda vinculada',
-        availableInSource: prod.stock,
+        availableInSource: Number(prod.stock),
       });
       continue;
     }
 
     // Caso 2: el producto es local, pero la cantidad pedida supera el stock físico local
-    const localStock = Math.max(0, prod.stock);
+    const localStock = Math.max(0, Number(prod.stock));
     if (it.quantity > localStock && otherTenantIds.length > 0) {
       const missingQty = Math.round((it.quantity - localStock) * 1000) / 1000;
       const peers = await prisma.product.findMany({
@@ -217,14 +217,15 @@ export async function detectSharedInventoryNeeds(
       let remaining = missingQty;
       for (const peer of peers) {
         if (remaining <= 0) break;
-        const take = Math.min(remaining, peer.stock);
+        const peerStock = Number(peer.stock);
+        const take = Math.min(remaining, peerStock);
         details.push({
           productId: peer.id,
           productName: prod.name,
           missingQty: take,
           sourceTenantId: peer.tenantId,
           sourceTenantName: peer.tenant?.name ?? 'Tienda vinculada',
-          availableInSource: peer.stock,
+          availableInSource: peerStock,
         });
         remaining = Math.round((remaining - take) * 1000) / 1000;
       }

@@ -35,29 +35,24 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       const { data } = await platformApi.get<{ user: PlatformUser }>('/platform/me');
       setState({ user: data.user, isLoading: false, isAuthenticated: true });
     } catch {
-      localStorage.removeItem('platform_token');
+      try { localStorage.removeItem('platform_token'); } catch { /* ignore */ }
       setState({ user: null, isLoading: false, isAuthenticated: false });
     }
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('platform_token');
-    if (token) {
-      restoreSession();
-    } else {
-      setState((s) => ({ ...s, isLoading: false }));
-    }
+    void restoreSession();
   }, [restoreSession]);
 
   const login = async (email: string, password: string) => {
     const { data } = await platformApi.post<{
-      token: string;
       user: PlatformUser;
     }>('/platform/login', { email, password });
 
-    localStorage.setItem('platform_token', data.token);
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `platform_token=${data.token}; path=/; max-age=${8 * 60 * 60}; SameSite=Lax${secure}`;
+    // Limpiar restos legacy de token en localStorage/cookie legible por JS;
+    // la sesión real de Super Admin opera exclusivamente por cookie HttpOnly `sm_platform_session`.
+    try { localStorage.removeItem('platform_token'); } catch { /* ignore */ }
+    document.cookie = 'platform_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
 
     setState({
       user: data.user,
@@ -67,10 +62,12 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem('platform_token');
+    try { localStorage.removeItem('platform_token'); } catch { /* ignore */ }
     document.cookie = 'platform_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     setState({ user: null, isLoading: false, isAuthenticated: false });
-    window.location.href = '/platform/login';
+    platformApi.post('/platform/logout').catch(() => {}).finally(() => {
+      window.location.href = '/platform/login';
+    });
   };
 
   return (

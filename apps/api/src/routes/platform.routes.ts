@@ -181,6 +181,18 @@ router.post('/login', platformLoginLimiter, async (req: Request, res: Response) 
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// POST /api/platform/logout — Limpia la cookie HttpOnly de Super Admin
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/logout', (_req: Request, res: Response) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie('sm_platform_session', { path: '/', httpOnly: true, secure: isProd, sameSite: 'lax' });
+  res.clearCookie('sm_platform_session', { path: '/', httpOnly: true, secure: isProd, sameSite: 'none' });
+  res.clearCookie('platform_token', { path: '/' });
+  res.json({ ok: true });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // GET /api/platform/me — Datos del super admin autenticado
 // ─────────────────────────────────────────────────────────────────────────────
 

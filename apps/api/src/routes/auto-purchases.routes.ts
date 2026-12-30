@@ -62,7 +62,7 @@ async function computeSuggestions(tenantId: string) {
     const monthlyAvg = (soldByProduct.get(p.id) || 0) / 30;
     const suggestedQuantity = Math.max(
       1,
-      p.minStock - p.stock,
+      Number(p.minStock) - Number(p.stock),
       Math.ceil(monthlyAvg * 7),
     );
 

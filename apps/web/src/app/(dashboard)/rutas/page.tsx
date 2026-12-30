@@ -707,14 +707,16 @@ export default function RutasPage() {
                   </button>
                 </div>
 
-                <MarqueeInput
-                  wrapperClassName="w-full sm:w-64 pb-2.5 sm:pb-0 sm:py-1.5 min-w-0"
-                  leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar cliente, #pedido o producto..."
-                  className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
-                />
+                <div className="w-full sm:w-64 pb-2.5 sm:pb-0 sm:py-1.5 min-w-0">
+                  <MarqueeInput
+                    leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar cliente, #pedido o producto..."
+                    placeholderClassName="text-xs"
+                    className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
+                  />
+                </div>
               </div>
 
               {/* ── Contenido de la pestaña activa ── */}

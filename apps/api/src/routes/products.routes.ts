@@ -289,7 +289,7 @@ router.get('/', async (req: Request, res: Response) => {
       priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
     };
 
-    const enrichNetworkStock = async <T extends { id: string; tenantId: string; name: string; sku: string | null; stock: number; isService?: boolean }>(
+    const enrichNetworkStock = async <T extends { id: string; tenantId: string; name: string; sku: string | null; stock: any; isService?: boolean }>(
       rows: T[],
     ) => {
       if (networkTenantIds.length <= 1 || rows.length === 0) return rows;
@@ -313,7 +313,7 @@ router.get('/', async (req: Request, res: Response) => {
       for (const pp of peerProducts) {
         const key = normalizeProductMatchKey(pp.name, pp.sku);
         const arr = byKey.get(key) ?? [];
-        arr.push({ productId: pp.id, tenantId: pp.tenantId, tenantName: pp.tenant?.name ?? 'Tienda', stock: pp.stock });
+        arr.push({ productId: pp.id, tenantId: pp.tenantId, tenantName: pp.tenant?.name ?? 'Tienda', stock: Number(pp.stock) });
         byKey.set(key, arr);
       }
       return rows.map((row) => {

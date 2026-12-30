@@ -212,7 +212,7 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     // de forma 100% transparente para el cliente (sin mostrar etiquetas ni nombres de otras sucursales)
     const products = (() => {
       if (!includeSharedOnline) return rawProducts;
-      const merged = new Map<string, (typeof rawProducts)[number]>();
+      const merged = new Map<string, Omit<(typeof rawProducts)[number], 'stock'> & { stock: number }>();
       // Primero procesar los propios para priorizar su id, precio e imagen local
       const sortedRaw = [...rawProducts].sort((a, b) =>
         a.tenantId === tenant.id ? -1 : b.tenantId === tenant.id ? 1 : 0,
@@ -221,11 +221,11 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
         const key = normalizeProductMatchKey(p.name, p.sku);
         const existing = merged.get(key);
         if (!existing) {
-          merged.set(key, { ...p });
+          merged.set(key, { ...p, stock: Number(p.stock) });
         } else {
           merged.set(key, {
             ...existing,
-            stock: Math.max(0, existing.stock) + Math.max(0, p.stock),
+            stock: Math.max(0, existing.stock) + Math.max(0, Number(p.stock)),
           });
         }
       }
@@ -614,11 +614,11 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         const stockByKey = new Map<string, number>();
         for (const r of allPeers) {
           const k = normalizeProductMatchKey(r.name, r.sku);
-          stockByKey.set(k, (stockByKey.get(k) ?? 0) + Math.max(0, r.stock));
+          stockByKey.set(k, (stockByKey.get(k) ?? 0) + Math.max(0, Number(r.stock)));
         }
         for (const p of invProducts) {
           const k = normalizeProductMatchKey(p.name, p.sku);
-          combinedStockByProductId.set(p.id, stockByKey.get(k) ?? Math.max(0, p.stock));
+          combinedStockByProductId.set(p.id, stockByKey.get(k) ?? Math.max(0, Number(p.stock)));
         }
       }
     }
@@ -675,8 +675,8 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         }
       } else if (prod.scope === 'INVENTORY' && !prod.isService) {
         const availableStock = allowSharedOnlineOrder
-          ? (combinedStockByProductId.get(prod.id) ?? prod.stock)
-          : prod.stock;
+          ? (combinedStockByProductId.get(prod.id) ?? Number(prod.stock))
+          : Number(prod.stock);
         if (availableStock < item.quantity) {
           res.status(400).json({ error: `Sin stock suficiente de "${prod.name}"` });
           return;
@@ -805,7 +805,7 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
           if (!p) return null;
           if (onlineSharedNeeds.requiresSharedInventory) {
             if (p.tenantId !== tenant.id) return null;
-            const localAvail = Math.max(0, p.stock);
+            const localAvail = Math.max(0, Number(p.stock));
             const qty = Math.min(i.quantity, localAvail);
             return qty > 0 ? { productId: i.productId, quantity: qty } : null;
           }
@@ -2096,6 +2096,10 @@ router.patch('/orders/:id', async (req: Request, res: Response) => {
       res.status(409).json({ error: 'Este pedido ya fue cancelado y no se puede modificar' });
       return;
     }
+    if (existing.saleId || existing.status === 'DELIVERED') {
+      res.status(409).json({ error: 'Este pedido ya fue cobrado o entregado y no se puede modificar' });
+      return;
+    }
 
     const body = z.object({
       notes: z.string().trim().max(400).optional().nullable(),
@@ -2124,25 +2128,34 @@ router.patch('/orders/:id', async (req: Request, res: Response) => {
         subtotal: Math.round(effectiveQty * it.unitPrice * 100) / 100,
       };
     });
-    const nextTotal = Math.round(nextItems.reduce((acc, it) => acc + it.subtotal, 0) * 100) / 100;
+    const itemsSum = nextItems.reduce((acc, it) => acc + it.subtotal, 0);
+    const deliveryFee = Number(existing.deliveryFee ?? 0);
+    const nextTotal = Math.round((itemsSum + deliveryFee) * 100) / 100;
     const prevAudit = Array.isArray(existing.auditHistory) ? (existing.auditHistory as Array<Record<string, unknown>>) : [];
 
-    const updated = await prisma.menuOrder.update({
-      where: { id: existing.id },
-      data: {
-        items: nextItems,
-        total: nextTotal,
-        ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
-        auditHistory: [
-          ...prevAudit,
-          {
-            at: new Date().toISOString(),
-            action: 'MODIFIED',
-            actor: actor?.name ?? 'Operador',
-            detail: `Pedido modificado (${nextItems.length} ítem/s · Total $${nextTotal})`,
-          },
-        ] as any,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.menuOrder.update({
+        where: { id: existing.id },
+        data: {
+          items: nextItems,
+          total: nextTotal,
+          ...(body.notes !== undefined ? { notes: body.notes || null } : {}),
+          auditHistory: [
+            ...prevAudit,
+            {
+              at: new Date().toISOString(),
+              action: 'MODIFIED',
+              actor: actor?.name ?? 'Operador',
+              detail: `Pedido modificado (${nextItems.length} ítem/s · Total $${nextTotal})`,
+            },
+          ] as any,
+        },
+      });
+      await tx.deliveryRouteStop.updateMany({
+        where: { tenantId, orderId: existing.id, status: { not: 'COMPLETED' } },
+        data: { amountToCollect: nextTotal },
+      });
+      return row;
     });
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: updated.id, actorId: userId });

@@ -533,9 +533,9 @@ model Product {
   /// Precio de costo (para calcular margen de ganancia)
   costPrice   Decimal? @db.Decimal(10, 2)
   /// Stock disponible en la unidad del producto (entero para 'u', hasta 3 decimales para kg/g/lt/ml/m/cm)
-  stock       Float    @default(0)
+  stock       Decimal  @default(0) @db.Decimal(12, 3)
   /// Stock mínimo — dispara alerta cuando stock cae por debajo
-  minStock          Float    @default(0)
+  minStock          Decimal  @default(0) @db.Decimal(12, 3)
   /// Proveedor habitual para reposición automática (opcional)
   defaultSupplierId String?
   /// true = el producto maneja stock y/o precio por variantes (talle, color, modelo)
@@ -735,7 +735,7 @@ model PurchaseItem {
   productId   String
   variantId   String?
   variantName String?
-  quantity          Float
+  quantity          Decimal  @db.Decimal(12, 3)
   /// Unidad de medida al momento de la compra (u, kg, g, lt, ml, m, cm)
   unit              String   @default("u")
   /// Precio de costo unitario base (sin gastos extra)
@@ -748,7 +748,7 @@ model PurchaseItem {
   /// Fecha de vencimiento del lote comprado
   expiryDate        DateTime?
   /// Cantidad que queda de este lote (se decrementa al vender con FIFO)
-  remainingQuantity Float    @default(0)
+  remainingQuantity Decimal  @default(0) @db.Decimal(12, 3)
   /// Si el lote ya está agotado o vencido
   isDepleted        Boolean  @default(false)
 
