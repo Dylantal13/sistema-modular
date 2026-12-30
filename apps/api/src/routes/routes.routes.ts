@@ -1604,7 +1604,11 @@ const collectStopSchema = z.object({
 
 router.post('/:id/stops/:stopId/collect', async (req: Request, res: Response) => {
   try {
-    const { tenantId, userId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede registrar cobros en rutas' });
+      return;
+    }
     const parsed = collectStopSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos de cobro inválidos' });

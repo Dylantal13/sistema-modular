@@ -480,9 +480,10 @@ export default function BillingPage() {
       codAut: 74123456789012,
     };
     const sampleQrUrl = `https://www.afip.gob.ar/fe/qr/?p=${btoa(JSON.stringify(sampleQrPayload))}`;
+    const sampleType: AfipDocType = afipMeta.taxCondition === 'RESPONSABLE_INSCRIPTO' ? 'AFIP_B' : 'AFIP_C';
     const sampleDoc: SaleDocument & { qrUrl?: string | null } = {
       id: 'sample-arca',
-      docType: 'AFIP_C',
+      docType: sampleType,
       invoiceNumber: 999999,
       cae: '74123456789012',
       caeExpiry: new Date(Date.now() + 10 * 86_400_000).toISOString(),
@@ -491,8 +492,20 @@ export default function BillingPage() {
       createdAt: new Date().toISOString(),
       qrUrl: sampleQrUrl,
     };
-    handlePrintArcaRespectingPaper(sampleSale, sampleDoc, afipMeta, true);
-    toast.info('Vista previa de Factura ARCA con QR RG 4892 abierta (sin validez fiscal)');
+    const cfg = resolveTicketSettings(tenant);
+    const pdfBlob = buildInvoicePdfBlob(buildPrintableInvoice(sampleSale, sampleDoc, afipMeta, true), cfg);
+    const pdfUrl = URL.createObjectURL(pdfBlob);
+    const opened = window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      const a = document.createElement('a');
+      a.href = pdfUrl;
+      a.download = `muestra-factura-${cfg.paperSize}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+    setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000);
+    toast.info(`PDF de muestra generado en tamaño exacto ${cfg.paperSize} (sin validez fiscal)`);
   };
   const [billingFilter, setBillingFilter] = useState<'all' | 'issued' | 'pending-arca' | 'unbilled'>('all');
   const [ivaExportOpen, setIvaExportOpen] = useState(false);

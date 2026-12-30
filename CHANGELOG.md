@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(rutas,billing): cobro en rutas exclusivo del Admin (completo/parcial/cta cte) y muestra PDF 80mm exacta` (20:15) — Control de cobro en rutas y comprobante de muestra PDF
+- **Rutas de Reparto (`apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`):**
+  - Restringido el registro de cobros (`POST /api/routes/:id/stops/:stopId/collect` y botón `Cobrar` en UI) exclusivamente al **Administrador** (los repartidores ya no pueden marcar pagos).
+  - Simplificado `RouteCollectModal` a 3 modalidades directas: **Pago completo** (medios habilitados sin Cta. Cte.), **Pago parcial** (monto entregado + medio habilitado y resto automático a Cta. Cte.) y **Cuenta Corriente** (total directo a Cta. Cte.).
+- **Comprobante de muestra ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** la muestra ahora genera y abre directamente el **PDF real en el ancho exacto configurado (`58mm`, `80mm` o `A4`)** con `buildInvoicePdfBlob`, evitando que el cuadro de impresión de Chrome lo fuerce a A4.
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(billing,pedidos): ID y cliente en Facturación ARCA, clic directo al pedido, adaptación RI/Monotributo y Vista previa antes de emitir` (19:46) — Facturación ARCA inteligente, trazable y con previsualización
 - **API Facturación (`apps/api/src/routes/billing.routes.ts`):**
   - `GET /api/billing/sales` ahora incluye `linkedOrder` (`id`, `orderNumber`, `status`) por cada venta (100% retrocompatible con ventas antiguas/POS) y devuelve `afipMeta.taxCondition` del comercio.

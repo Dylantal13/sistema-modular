@@ -827,7 +827,7 @@ export default function RutasPage() {
                                 const isPaid = Boolean(stop.orderMeta?.saleId);
                                 const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
                                 const stopIndex = selectedRoute.stops.findIndex((s) => s.id === stop.id);
-                                const canCollect = !isPaid && amount > 0;
+                                const canCollect = isAdmin && !isPaid && amount > 0;
 
                                 return (
                                   <div key={stop.id} className="p-3.5 space-y-2.5 bg-navy-light">
@@ -1040,7 +1040,7 @@ export default function RutasPage() {
                                   <Plus className="w-3.5 h-3.5" /> Nuevo pedido
                                 </button>
                               )}
-                              {!isPaid && amount > 0 && (
+                              {isAdmin && !isPaid && amount > 0 && (
                                 <button
                                   type="button"
                                   onClick={() => setCollectStop(stop)}
