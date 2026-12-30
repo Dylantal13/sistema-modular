@@ -119,7 +119,7 @@ router.get('/sales', async (req: Request, res: Response) => {
     const page  = Math.max(1, Number(req.query.page  ?? 1));
     const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 20)));
 
-    const [total, sales, afipCfg] = await prisma.$transaction([
+    const [total, sales, afipCfg, tenantFiscal] = await prisma.$transaction([
       prisma.sale.count({ where: { tenantId } }),
       prisma.sale.findMany({
         where: { tenantId },
@@ -137,20 +137,50 @@ router.get('/sales', async (req: Request, res: Response) => {
         where:  { tenantId },
         select: { cuit: true, puntoVenta: true, isActive: true, verifiedAt: true, production: true },
       }),
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { taxCondition: true },
+      }),
     ]);
+
+    const saleIds = sales.map((s) => s.id);
+    const linkedOrders = saleIds.length > 0
+      ? await prisma.menuOrder.findMany({
+          where: { tenantId, saleId: { in: saleIds } },
+          select: { id: true, orderNumber: true, status: true, saleId: true },
+        })
+      : [];
+    const orderBySaleId = new Map(
+      linkedOrders
+        .filter((o): o is typeof o & { saleId: string } => Boolean(o.saleId))
+        .map((o) => [o.saleId, { id: o.id, orderNumber: o.orderNumber, status: o.status }]),
+    );
+
+    const enrichedSales = sales.map((s) => ({
+      ...s,
+      linkedOrder: orderBySaleId.get(s.id) ?? null,
+    }));
 
     const afipMeta = afipCfg?.isActive
       ? {
-          cuit:       afipCfg.cuit,
-          puntoVenta: afipCfg.puntoVenta,
-          configured: true,
-          verified:   Boolean(afipCfg.verifiedAt),
-          production: Boolean(afipCfg.production),
+          cuit:         afipCfg.cuit,
+          puntoVenta:   afipCfg.puntoVenta,
+          configured:   true,
+          verified:     Boolean(afipCfg.verifiedAt),
+          production:   Boolean(afipCfg.production),
+          taxCondition: tenantFiscal?.taxCondition ?? null,
         }
-      : { cuit: null, puntoVenta: null, configured: false, verified: false, production: false };
+      : {
+          cuit:         null,
+          puntoVenta:   null,
+          configured:   false,
+          verified:     false,
+          production:   false,
+          taxCondition: tenantFiscal?.taxCondition ?? null,
+        };
 
     res.json({
-      data: sales,
+      data: enrichedSales,
       meta:     { total, page, limit, pages: Math.ceil(total / limit) },
       afipMeta,
     });
@@ -246,6 +276,19 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       where: { id: tenantId },
       select: { taxCondition: true, deliveryConfig: true },
     });
+
+    // Validar compatibilidad fiscal entre condición IVA del emisor y tipo de factura
+    if (tenantFiscal?.taxCondition === 'RESPONSABLE_INSCRIPTO' && invoiceType === 'AFIP_C') {
+      res.status(400).json({ error: 'Un Responsable Inscripto solo puede emitir Factura A o Factura B (no Factura C).' });
+      return;
+    }
+    if (
+      (tenantFiscal?.taxCondition === 'MONOTRIBUTO' || tenantFiscal?.taxCondition === 'EXENTO') &&
+      (invoiceType === 'AFIP_A' || invoiceType === 'AFIP_B')
+    ) {
+      res.status(400).json({ error: 'Un Monotributista o Exento solo puede emitir Factura C.' });
+      return;
+    }
     const saleItems = sale.items.map((item: any) => ({
       subtotal: Number(item.subtotal),
       ivaRate: item.product?.ivaRate || null,

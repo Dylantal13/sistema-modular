@@ -292,7 +292,36 @@ export default function MonitorPedidosPage() {
   const [docConfirmOrder, setDocConfirmOrder] = useState<MenuOrder | null>(null);
   const [docArcaType, setDocArcaType] = useState<'AFIP_B' | 'AFIP_A' | 'AFIP_C'>('AFIP_B');
   const [docConfirmBusy, setDocConfirmBusy] = useState(false);
+  const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const isAdminUser = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
+  const tenantTaxCond = (tenant as { taxCondition?: string | null } | null)?.taxCondition ?? null;
+  const allowedOrderArcaTypes: Array<'AFIP_B' | 'AFIP_A' | 'AFIP_C'> =
+    tenantTaxCond === 'RESPONSABLE_INSCRIPTO'
+      ? ['AFIP_B', 'AFIP_A']
+      : tenantTaxCond === 'MONOTRIBUTO' || tenantTaxCond === 'EXENTO'
+        ? ['AFIP_C']
+        : ['AFIP_B', 'AFIP_A', 'AFIP_C'];
+
+  useEffect(() => {
+    if (!allowedOrderArcaTypes.includes(docArcaType)) {
+      setDocArcaType(allowedOrderArcaTypes[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantTaxCond]);
+
+  // Enfocar pedido específico al navegar desde Facturación ARCA (?orderId=...)
+  useEffect(() => {
+    if (typeof window === 'undefined' || orders.length === 0) return;
+    const targetId = new URLSearchParams(window.location.search).get('orderId');
+    if (!targetId) return;
+    const match = orders.find((o) => o.id === targetId);
+    if (!match) return;
+    setStoreStatusFilter(match.status === 'DELIVERED' ? 'FINISHED' : 'PENDING');
+    setFocusedOrderId(match.id);
+    setTimeout(() => {
+      document.getElementById(`order-card-${match.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+  }, [orders]);
   const editingOrderRef = useRef<MenuOrder | null>(null);
   editingOrderRef.current = editingOrder;
 
@@ -1452,9 +1481,14 @@ export default function MonitorPedidosPage() {
                 const isSelected = selectedOrderIds.includes(order.id);
                 return (
                   <div
+                    id={`order-card-${order.id}`}
                     key={order.id}
                     className={`rounded-2xl bg-navy-light border p-4 transition-colors ${
-                      isSelected ? 'border-gold/55 bg-gold/10' : 'border-ivory/12 hover:border-gold/35'
+                      focusedOrderId === order.id
+                        ? 'border-gold ring-2 ring-gold/50 bg-gold/10'
+                        : isSelected
+                          ? 'border-gold/55 bg-gold/10'
+                          : 'border-ivory/12 hover:border-gold/35'
                     }`}
                   >
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -2403,8 +2437,8 @@ export default function MonitorPedidosPage() {
                       /facturas
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['AFIP_B', 'AFIP_A', 'AFIP_C'] as const).map((t) => (
+                  <div className={`grid gap-1.5 ${allowedOrderArcaTypes.length === 1 ? 'grid-cols-1' : allowedOrderArcaTypes.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                    {allowedOrderArcaTypes.map((t) => (
                       <button
                         key={t}
                         type="button"

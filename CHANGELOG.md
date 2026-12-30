@@ -45,6 +45,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(billing,pedidos): ID y cliente en Facturación ARCA, clic directo al pedido, adaptación RI/Monotributo y Vista previa antes de emitir` (19:46) — Facturación ARCA inteligente, trazable y con previsualización
+- **API Facturación (`apps/api/src/routes/billing.routes.ts`):**
+  - `GET /api/billing/sales` ahora incluye `linkedOrder` (`id`, `orderNumber`, `status`) por cada venta (100% retrocompatible con ventas antiguas/POS) y devuelve `afipMeta.taxCondition` del comercio.
+  - `POST /api/billing/emit/:saleId` valida compatibilidad fiscal del emisor (Responsable Inscripto solo `AFIP_A`/`AFIP_B`; Monotributo/Exento solo `AFIP_C`).
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - En tabla desktop y tarjetas mobile se muestran siempre el **ID de venta** (`#...`), badge **`Pedido #N`** (si proviene de un pedido) y el **Cliente**. Al hacer clic en la fila/tarjeta (excluyendo *Emitir comprobante* y botones de documentos) navega directo al pedido (`/pedidos?orderId=...`) o al historial de ventas (`/ventas?saleId=...`).
+  - El modal **Emitir Factura ARCA** adapta automáticamente tipos de comprobante y condiciones de IVA (RG 5616) según si el comercio es Responsable Inscripto (`Factura A/B`) o Monotributista (`Factura C`), evitando combinaciones que ARCA rechaza.
+  - Agregado botón **"Vista previa antes de emitir"** que muestra una previsualización completa del comprobante sin enviarlo a ARCA, con botón **"Volver a editar datos"** para corregir y volver a previsualizar libremente.
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** lee `?orderId=` para abrir automáticamente la pestaña correcta (*Pendientes* o *Finalizados*), scrollear hasta el pedido y destacarlo; además filtra los botones de tipo de factura ARCA según la condición fiscal del comercio.
+- **Archivos:** `apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pedidos): simplificar estados a Pendientes y Finalizados con botón Finalizar habilitado tras Hoja de Ruta` (19:35) — Vista de Pedidos sin pasos intermedios
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** simplificada la vista de comercio a solo **2 pestañas** (`Pendientes` y `Finalizados`), eliminando estados intermedios (`Armando`, `Listos`, `Nuevos`, etc.) y botones manuales intermedios. El **Administrador** cuenta con el botón **"Finalizar"**, que se habilita automáticamente una vez emitida/confirmada la Hoja de Ruta que incluye ese pedido (mostrando también el badge `Hoja de Ruta emitida`).
 - **Tutoriales (`apps/web/src/context/TourContext.tsx`):** actualizado el tutorial de `/pedidos` para reflejar los dos estados (`Pendientes` y `Finalizados`).

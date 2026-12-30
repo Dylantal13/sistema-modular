@@ -3,11 +3,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   FileText, CheckCircle2, Clock, AlertCircle, Loader2,
   RefreshCw, Receipt, ChevronLeft, ChevronRight, ChevronDown,
   Banknote, CreditCard, ArrowLeftRight, Send, X,
-  Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal, MessageCircle,
+  Truck, FilePenLine, Printer, FileDown, Calculator, SlidersHorizontal, MessageCircle, Eye, ArrowLeft,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { clsx } from 'clsx';
@@ -76,6 +77,7 @@ interface Sale {
   createdAt:     string;
   user:          { name: string; email: string };
   client?:       { name: string; phone: string | null } | null;
+  linkedOrder?:  { id: string; orderNumber: number; status: string } | null;
   items:         SaleItem[];
   documents:     SaleDocument[];
 }
@@ -84,11 +86,12 @@ type DocType      = 'REMITO' | 'MANUAL';
 type AfipDocType  = 'AFIP_A' | 'AFIP_B' | 'AFIP_C';
 
 interface AfipMeta {
-  cuit:        string | null;
-  puntoVenta:  number | null;
-  configured?: boolean;
-  verified?:   boolean;
-  production?: boolean;
+  cuit:          string | null;
+  puntoVenta:    number | null;
+  configured?:   boolean;
+  verified?:     boolean;
+  production?:   boolean;
+  taxCondition?: string | null;
 }
 
 interface SalesResponse {
@@ -509,7 +512,9 @@ export default function BillingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [page,      setPage]      = useState(1);
-  const [afipMeta,  setAfipMeta]  = useState<AfipMeta>({ cuit: null, puntoVenta: null, configured: false, verified: false, production: false });
+  const router = useRouter();
+  const [afipPreviewMode, setAfipPreviewMode] = useState(false);
+  const [afipMeta,  setAfipMeta]  = useState<AfipMeta>({ cuit: null, puntoVenta: null, configured: false, verified: false, production: false, taxCondition: null });
 
   // ── Doc modal (REMITO / MANUAL) ─────────────────────────────────────────
   const [docModal,       setDocModal]       = useState<{ sale: Sale; type: DocType } | null>(null);
@@ -706,11 +711,66 @@ export default function BillingPage() {
     }
   };
 
+  const isEmitterRI = afipMeta.taxCondition === 'RESPONSABLE_INSCRIPTO';
+  const isEmitterMonoOrExento = afipMeta.taxCondition === 'MONOTRIBUTO' || afipMeta.taxCondition === 'EXENTO';
+  const allowedAfipTypes: AfipDocType[] = isEmitterRI
+    ? ['AFIP_B', 'AFIP_A']
+    : isEmitterMonoOrExento
+      ? ['AFIP_C']
+      : ['AFIP_C', 'AFIP_B', 'AFIP_A'];
+
+  const selectAfipInvoiceType = (t: AfipDocType) => {
+    setAfipInvoiceType(t);
+    if (t === 'AFIP_A') {
+      setAfipRecipientDocType('80');
+      if (afipCondicionIva !== '1' && afipCondicionIva !== '6') setAfipCondicionIva('1');
+    } else if (t === 'AFIP_B') {
+      if (afipCondicionIva === '1' || afipCondicionIva === '6') setAfipCondicionIva('5');
+      if (!afipRecipientDoc.trim()) setAfipRecipientDocType('99');
+    } else {
+      if (!afipRecipientDoc.trim()) setAfipRecipientDocType('99');
+    }
+  };
+
+  const getIvaOptionsForType = (t: AfipDocType) => {
+    if (t === 'AFIP_A') {
+      return [
+        { value: '1', label: 'IVA Responsable Inscripto' },
+        { value: '6', label: 'Responsable Monotributo' },
+      ];
+    }
+    if (t === 'AFIP_B') {
+      return [
+        { value: '5', label: 'Consumidor Final' },
+        { value: '4', label: 'IVA Sujeto Exento' },
+        { value: '7', label: 'Sujeto No Categorizado' },
+      ];
+    }
+    return [
+      { value: '5', label: 'Consumidor Final' },
+      { value: '1', label: 'IVA Responsable Inscripto' },
+      { value: '6', label: 'Responsable Monotributo' },
+      { value: '4', label: 'IVA Sujeto Exento' },
+    ];
+  };
+
   const openAfipModal = (sale: Sale) => {
+    const defaultType: AfipDocType = isEmitterRI ? 'AFIP_B' : 'AFIP_C';
     setAfipModal({ sale });
-    setAfipInvoiceType('AFIP_C');
+    setAfipPreviewMode(false);
+    setAfipInvoiceType(defaultType);
+    setAfipCondicionIva('5');
+    setAfipRecipientDocType(sale.recipientDoc ? (sale.recipientDoc.replace(/\D/g, '').length === 11 ? '80' : '96') : '99');
     setAfipRecipientName(sale.recipientName ?? sale.client?.name ?? '');
     setAfipRecipientDoc(sale.recipientDoc ?? '');
+  };
+
+  const navigateToSaleSource = (sale: Sale) => {
+    if (sale.linkedOrder) {
+      router.push(`/pedidos?orderId=${encodeURIComponent(sale.linkedOrder.id)}`);
+    } else {
+      router.push(`/ventas?saleId=${encodeURIComponent(sale.id)}`);
+    }
   };
 
   const handleRowAction = (sale: Sale, action: string) => {
@@ -1241,14 +1301,39 @@ export default function BillingPage() {
                 const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
                 const docs     = sale.documents ?? [];
                 const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
+                const clientDisplay = sale.client?.name || sale.recipientName || 'Consumidor Final';
+                const shortSaleId = sale.id.slice(-8).toUpperCase();
 
                 return (
-                  <div key={sale.id} className="p-4 space-y-3 hover:bg-white/[0.02] transition-colors">
-                    {/* Fila superior: Fecha/Vendedor + Total/Método */}
+                  <div
+                    key={sale.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigateToSaleSource(sale)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigateToSaleSource(sale);
+                      }
+                    }}
+                    title={sale.linkedOrder ? `Ver Pedido #${sale.linkedOrder.orderNumber}` : `Ver detalle de Venta #${shortSaleId}`}
+                    className="p-4 space-y-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                  >
+                    {/* Fila superior: ID + Cliente + Fecha/Vendedor + Total/Método */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-mono text-ivory/55">{formatDate(sale.createdAt)}</p>
-                        <p className="text-xs font-medium text-ivory/85 truncate mt-0.5">{sale.user.name}</p>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
+                          {sale.linkedOrder && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                              Pedido #{sale.linkedOrder.orderNumber}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-bold text-ivory truncate">{clientDisplay}</p>
+                        <p className="text-[11px] font-mono text-ivory/50">
+                          {formatDate(sale.createdAt)} · {sale.user.name}
+                        </p>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-base font-extrabold text-gold tabular-nums leading-tight">
@@ -1279,7 +1364,7 @@ export default function BillingPage() {
                     )}
 
                     {/* Comprobantes emitidos */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
                       {docs.length === 0 ? (
                         sale.invoiceStatus === 'PENDING' ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-amber-500/15 text-amber-300 border-amber-500/40">
@@ -1401,7 +1486,7 @@ export default function BillingPage() {
                     </div>
 
                     {/* Desplegable unificado para emitir cualquier comprobante */}
-                    <div className="pt-1">
+                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
                       <CustomSelect
                         value=""
                         placeholder="Emitir comprobante..."
@@ -1431,7 +1516,7 @@ export default function BillingPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-ivory/10 bg-white/[0.02]">
-                    <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Fecha / Vendedor</th>
+                    <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">ID / Cliente / Fecha</th>
                     <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Productos</th>
                     <th className="text-right px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Total / Pago</th>
                     <th className="text-left px-3.5 py-3 text-[11px] font-semibold text-ivory/45 uppercase tracking-wider whitespace-nowrap">Comprobante</th>
@@ -1443,14 +1528,31 @@ export default function BillingPage() {
                     const PayIcon  = PAYMENT_ICON[sale.paymentMethod];
                     const docs     = sale.documents ?? [];
                     const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
+                    const clientDisplay = sale.client?.name || sale.recipientName || 'Consumidor Final';
+                    const shortSaleId = sale.id.slice(-8).toUpperCase();
 
                     return (
-                      <tr key={sale.id} className="hover:bg-white/[0.025] transition-colors align-middle">
-                        {/* Fecha + Vendedor */}
+                      <tr
+                        key={sale.id}
+                        onClick={() => navigateToSaleSource(sale)}
+                        title={sale.linkedOrder ? `Clic para ver Pedido #${sale.linkedOrder.orderNumber}` : `Clic para ver Venta #${shortSaleId}`}
+                        className="hover:bg-white/[0.04] transition-colors align-middle cursor-pointer"
+                      >
+                        {/* ID + Cliente + Fecha/Vendedor */}
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="text-xs font-mono text-ivory/75">{formatDate(sale.createdAt)}</p>
-                          <p className="text-xs font-medium text-ivory/50 truncate max-w-[190px] mt-0.5" title={`${sale.user.name} (${sale.user.email})`}>
-                            {sale.user.name}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
+                            {sale.linkedOrder && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                                Pedido #{sale.linkedOrder.orderNumber}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-bold text-ivory truncate max-w-[210px] mt-0.5">
+                            {clientDisplay}
+                          </p>
+                          <p className="text-[11px] font-mono text-ivory/50 truncate max-w-[210px]" title={`${sale.user.name} (${sale.user.email})`}>
+                            {formatDate(sale.createdAt)} · {sale.user.name}
                           </p>
                         </td>
 
@@ -1483,7 +1585,7 @@ export default function BillingPage() {
                         </td>
 
                         {/* Comprobante — muestra TODOS los documentos emitidos */}
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <div className="space-y-1.5">
                             {docs.length === 0 && (
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-amber-500/12 text-amber-400 border-amber-500/35 whitespace-nowrap">
@@ -1598,7 +1700,7 @@ export default function BillingPage() {
                         </td>
 
                         {/* Acción — Lista desplegable unificada */}
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-block w-48 text-left">
                             <CustomSelect
                               value=""
@@ -1631,155 +1733,243 @@ export default function BillingPage() {
       </div>
 
       {/* ── Pagination ───────────────────────────────────────────── */}
-      {/* ── ARCA emit modal ── */}
-      {afipModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-ivory">Emitir Factura ARCA</h3>
-                <p className="text-xs text-ivory/40">Venta #{afipModal.sale.id.slice(-8).toUpperCase()} · {fmt(afipModal.sale.total)}</p>
+      {/* ── ARCA emit modal (con adaptación RI/Monotributo + Vista previa antes de emitir) ── */}
+      {afipModal && (() => {
+        const ivaOptions = getIvaOptionsForType(afipInvoiceType);
+        const ivaLabel = ivaOptions.find((o) => o.value === afipCondicionIva)?.label ?? 'Consumidor Final';
+        const docTypeLabel = afipRecipientDocType === '80' ? 'CUIT' : afipRecipientDocType === '96' ? 'DNI' : 'Sin identificar';
+        const previewLetter = afipInvoiceType === 'AFIP_A' ? 'A' : afipInvoiceType === 'AFIP_B' ? 'B' : 'C';
+        const previewCode = afipInvoiceType === 'AFIP_A' ? 'Cód. 01' : afipInvoiceType === 'AFIP_B' ? 'Cód. 06' : 'Cód. 11';
+        const totalNum = Number(afipModal.sale.total) || 0;
+        const estNeto = afipInvoiceType === 'AFIP_A' ? Math.round((totalNum / 1.21) * 100) / 100 : null;
+        const estIva = estNeto !== null ? Math.round((totalNum - estNeto) * 100) / 100 : null;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm">
+            <div className="bg-navy border border-gold/20 rounded-3xl shadow-2xl w-full max-w-md max-h-[92dvh] overflow-y-auto p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-ivory">
+                    {afipPreviewMode ? 'Vista previa de Factura ARCA' : 'Emitir Factura ARCA'}
+                  </h3>
+                  <p className="text-xs text-ivory/45 truncate">
+                    Venta #{afipModal.sale.id.slice(-8).toUpperCase()} · {fmt(afipModal.sale.total)}
+                    {isEmitterRI ? ' · Resp. Inscripto' : isEmitterMonoOrExento ? ' · Monotributo / Exento' : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setAfipModal(null); setAfipPreviewMode(false); }}
+                  className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button onClick={() => setAfipModal(null)} className="p-2 text-ivory/30 hover:text-ivory hover:bg-white/5 rounded-xl">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1.5">Tipo de comprobante</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['AFIP_C', 'AFIP_B', 'AFIP_A'] as AfipDocType[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => {
-                        setAfipInvoiceType(t);
-                        if (t === 'AFIP_A') {
-                          setAfipRecipientDocType('80');
-                          if (afipCondicionIva === '5') setAfipCondicionIva('1');
-                        }
-                      }}
-                      className={clsx(
-                        'py-2 text-xs font-semibold rounded-xl border transition-colors',
-                        afipInvoiceType === t
-                          ? 'bg-gold text-navy border-gold'
-                          : 'bg-white/5 text-ivory/60 border-white/10 hover:border-gold/30'
+              {afipPreviewMode ? (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] font-semibold text-amber-300">
+                    Vista previa — Todavía no fue enviada a ARCA. Revisá los datos y editá lo que necesites antes de emitir.
+                  </div>
+
+                  {/* Tarjeta simulación de comprobante */}
+                  <div className="rounded-2xl bg-white text-slate-900 border border-slate-200 p-4 space-y-3 text-xs shadow-inner">
+                    <div className="flex items-start justify-between gap-3 border-b-2 border-slate-900 pb-2.5">
+                      <div className="min-w-0">
+                        <p className="font-extrabold text-sm leading-tight truncate">{tenant?.name || 'Mi Comercio'}</p>
+                        {afipMeta.cuit && <p className="text-[11px] text-slate-600">CUIT: {afipMeta.cuit}</p>}
+                        {afipMeta.puntoVenta && (
+                          <p className="text-[11px] text-slate-600">Pto. Vta.: {String(afipMeta.puntoVenta).padStart(4, '0')}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-center shrink-0">
+                        <div className="w-10 h-10 border-2 border-slate-900 rounded-lg flex items-center justify-center font-black text-xl leading-none">
+                          {previewLetter}
+                        </div>
+                        <span className="text-[10px] font-bold text-slate-600 mt-0.5">{previewCode}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 text-[11px] border-b border-slate-200 pb-2.5">
+                      <p><strong>Cliente:</strong> {afipRecipientName.trim() || 'Consumidor Final'}</p>
+                      <p><strong>Condición IVA:</strong> {ivaLabel}</p>
+                      <p>
+                        <strong>Documento ({docTypeLabel}):</strong>{' '}
+                        {afipRecipientDoc.trim() || (afipRecipientDocType === '99' ? 'Sin identificar' : 'Falta cargar')}
+                      </p>
+                      {afipRecipientAddress.trim() && (
+                        <p><strong>Domicilio:</strong> {afipRecipientAddress.trim()}</p>
                       )}
-                    >
-                      {t === 'AFIP_C' ? 'Factura C' : t === 'AFIP_B' ? 'Factura B' : 'Factura A'}
-                    </button>
-                  ))}
+                    </div>
+
+                    <div className="space-y-1 border-b border-slate-200 pb-2.5 max-h-36 overflow-y-auto">
+                      {afipModal.sale.items.map((it) => (
+                        <div key={it.id} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate">
+                            <strong>{fmtInvoiceQtyUnit(it)}</strong> · {it.product.name}
+                          </span>
+                          <span className="font-bold tabular-nums shrink-0">{fmt(it.subtotal)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-0.5 text-right tabular-nums">
+                      {estNeto !== null && estIva !== null && (
+                        <>
+                          <p className="text-[11px] text-slate-600">Neto gravado est.: {fmt(String(estNeto))}</p>
+                          <p className="text-[11px] text-slate-600">IVA discriminado est.: {fmt(String(estIva))}</p>
+                        </>
+                      )}
+                      <p className="text-base font-black text-slate-900 pt-1">TOTAL: {fmt(afipModal.sale.total)}</p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAfipPreviewMode(false)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Volver a editar datos
+                  </button>
                 </div>
-                <p className="text-[10px] text-ivory/40 mt-1.5">
-                  {afipInvoiceType === 'AFIP_C'
-                    ? 'Monotributistas — Cód. 11 (sin discriminar IVA)'
-                    : afipInvoiceType === 'AFIP_B'
-                      ? 'Resp. Inscripto a Cons. Final — Cód. 06 (Ley 27.743)'
-                      : 'Resp. Inscripto a Resp. Inscripto — Cód. 01 (requiere CUIT)'}
-                </p>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1.5">Tipo de comprobante</label>
+                    <div className={`grid gap-2 ${allowedAfipTypes.length === 1 ? 'grid-cols-1' : allowedAfipTypes.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                      {allowedAfipTypes.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => selectAfipInvoiceType(t)}
+                          className={clsx(
+                            'py-2 text-xs font-semibold rounded-xl border transition-colors',
+                            afipInvoiceType === t
+                              ? 'bg-gold text-navy border-gold'
+                              : 'bg-white/5 text-ivory/60 border-white/10 hover:border-gold/30'
+                          )}
+                        >
+                          {t === 'AFIP_C' ? 'Factura C' : t === 'AFIP_B' ? 'Factura B' : 'Factura A'}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-ivory/45 mt-1.5">
+                      {afipInvoiceType === 'AFIP_C'
+                        ? 'Monotributistas / Exentos — Cód. 11 (sin discriminar IVA)'
+                        : afipInvoiceType === 'AFIP_B'
+                          ? 'Resp. Inscripto a Cons. Final / Exento — Cód. 06 (Ley 27.743)'
+                          : 'Resp. Inscripto a RI / Monotributo — Cód. 01 (discrimina IVA, requiere CUIT)'}
+                    </p>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs text-ivory/50 mb-1">Condición frente al IVA (RG 5616)</label>
-                  <CustomSelect
-                    value={afipCondicionIva}
-                    onChange={setAfipCondicionIva}
-                    options={[
-                      { value: '5', label: 'Consumidor Final' },
-                      { value: '1', label: 'IVA Responsable Inscripto' },
-                      { value: '6', label: 'Responsable Monotributo' },
-                      { value: '4', label: 'IVA Sujeto Exento' },
-                    ]}
-                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-gold/15"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs text-ivory/50 mb-1">Condición frente al IVA (RG 5616)</label>
+                      <CustomSelect
+                        value={afipCondicionIva}
+                        onChange={setAfipCondicionIva}
+                        options={ivaOptions}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-gold/15"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-ivory/50 mb-1">Tipo de documento</label>
+                      <CustomSelect
+                        value={afipRecipientDocType}
+                        onChange={setAfipRecipientDocType}
+                        options={
+                          afipInvoiceType === 'AFIP_A'
+                            ? [{ value: '80', label: 'CUIT' }]
+                            : [
+                                { value: '99', label: 'Sin identificar' },
+                                { value: '96', label: 'DNI' },
+                                { value: '80', label: 'CUIT' },
+                              ]
+                        }
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-gold/15"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">
+                      CUIT / DNI{' '}
+                      <span className="text-ivory/35">
+                        {afipInvoiceType === 'AFIP_A' || afipRecipientDocType === '80'
+                          ? '(obligatorio — 11 dígitos)'
+                          : '(opcional · requerido en montos altos)'}
+                      </span>
+                    </label>
+                    <input
+                      value={afipRecipientDoc}
+                      onChange={(e) => setAfipRecipientDoc(e.target.value)}
+                      placeholder="ej: 20-12345678-9"
+                      className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Razón social / Cliente</label>
+                    <input
+                      value={afipRecipientName}
+                      onChange={(e) => setAfipRecipientName(e.target.value)}
+                      placeholder="ej: Empresa S.A. o Consumidor Final"
+                      className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-ivory/50 mb-1">Domicilio comercial <span className="text-ivory/30">(opcional)</span></label>
+                    <input
+                      value={afipRecipientAddress}
+                      onChange={(e) => setAfipRecipientAddress(e.target.value)}
+                      placeholder="ej: Av. San Martín 1234, CABA"
+                      className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAfipPreviewMode(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-bold text-sky-400 transition-colors"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> Vista previa antes de emitir
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs text-ivory/50 mb-1">Tipo de documento</label>
-                  <CustomSelect
-                    value={afipRecipientDocType}
-                    onChange={setAfipRecipientDocType}
-                    options={[
-                      { value: '99', label: 'Sin identificar' },
-                      { value: '96', label: 'DNI' },
-                      { value: '80', label: 'CUIT' },
-                    ]}
-                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-gold/15"
-                  />
-                </div>
-              </div>
+              )}
 
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">
-                  CUIT / DNI{' '}
-                  <span className="text-ivory/35">
-                    {afipInvoiceType === 'AFIP_A' || afipRecipientDocType === '80'
-                      ? '(obligatorio — 11 dígitos)'
-                      : '(opcional · requerido en montos altos)'}
-                  </span>
-                </label>
-                <input
-                  value={afipRecipientDoc}
-                  onChange={(e) => setAfipRecipientDoc(e.target.value)}
-                  placeholder="ej: 20-12345678-9"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
-                />
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleEmitAfip('none')}
+                  disabled={afipSaving}
+                  className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-white/10 hover:bg-white/15 border border-ivory/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
+                >
+                  {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  Solo emitir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEmitAfip('whatsapp')}
+                  disabled={afipSaving}
+                  className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
+                >
+                  {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
+                  WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEmitAfip('print')}
+                  disabled={afipSaving}
+                  className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-extrabold bg-gold hover:bg-gold-light text-navy rounded-xl transition-colors disabled:opacity-50"
+                >
+                  {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                  Imprimir
+                </button>
               </div>
-
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Razón social / Cliente</label>
-                <input
-                  value={afipRecipientName}
-                  onChange={(e) => setAfipRecipientName(e.target.value)}
-                  placeholder="ej: Empresa S.A. o Consumidor Final"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-ivory/50 mb-1">Domicilio comercial <span className="text-ivory/30">(opcional)</span></label>
-                <input
-                  value={afipRecipientAddress}
-                  onChange={(e) => setAfipRecipientAddress(e.target.value)}
-                  placeholder="ej: Av. San Martín 1234, CABA"
-                  className="w-full bg-white/5 border border-gold/15 focus:border-gold/40 text-ivory placeholder-ivory/20 text-sm rounded-xl px-4 py-2 outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleEmitAfip('none')}
-                disabled={afipSaving}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-white/10 hover:bg-white/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
-              >
-                {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                Solo emitir
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEmitAfip('whatsapp')}
-                disabled={afipSaving}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
-              >
-                {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
-                WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={() => handleEmitAfip('print')}
-                disabled={afipSaving}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-extrabold bg-gold hover:bg-gold-light text-navy rounded-xl transition-colors disabled:opacity-50"
-              >
-                {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-                Imprimir
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── WhatsApp send modal ── */}
       {waModal && (
