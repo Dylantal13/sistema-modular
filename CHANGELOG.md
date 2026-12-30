@@ -45,6 +45,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-29
 
+### `feat(unified-module-bank-and-routes-history)` (22:47) — Banco único de módulos en todo SuperAdmin (con suma automática en Plan Pers.) y Rutas con edición, jerarquía visual e Historial de entregas
+- **Banco único de módulos en todo SuperAdmin (`pricing-config.ts`, `plan-catalog.ts`, `platform/tenants/[id]/page.tsx`, `platform/tenants/page.tsx`, `platform/plans/page.tsx`):**
+  - Eliminados los arrays hardcodeados duplicados (`ALL_MODULES`, `DYNAMIC_MODULE_FLAGS`, `BASE_MODULE_EXTRAS`); todas las pantallas (Landing, `/precios`, Configuración → Plan, `/platform/pricing`, `/platform/plans`, alta y ficha de cliente) consumen el **mismo banco dinámico único** (`DEFAULT_MODULE_CATALOG` → `getDynamicCustomModules(livePricing)`).
+  - En la ficha del cliente (`/platform/tenants/[id]`), al seleccionar **Plan Pers. (`CUSTOM`)**, cada módulo muestra su precio (`+$X`), etiqueta `Gastro`/`Comercio` y **suma automáticamente en vivo** el precio mensual (`Base + módulos`).
+  - Actualizada la descripción del módulo **Rutas de Reparto y Preventa** sin referencias viejas a Google Maps.
+- **Rutas con edición de zona, jerarquía visual clara e Historial de entregas (`rutas/page.tsx`):**
+  - Eliminados los filtros temporales (`Hoy` / `Todos` / `Desde` / `Hasta`) de la vista principal de Rutas.
+  - Agregadas 2 pestañas claras dentro de cada ruta: **`Pendientes (N)`** (clientes con entregas pendientes agrupados) e **`Historial (M)`** (entregas completadas ordenadas por fecha/hora de entrega con opción de revertir a pendiente).
+  - Agregado botón y modal **Editar ruta** (`PATCH /api/routes/:id`) para modificar nombre, repartidor asignado, lista de precios o notas, junto a una cabecera destacada de ruta (`bg-gold/10 border-gold/25`) claramente diferenciada de las tarjetas compactas de cada cliente.
+- **Archivos:** `CHANGELOG.md`, `apps/api/src/lib/pricing-config.ts`, `apps/web/src/lib/plan-catalog.ts`, `apps/web/src/app/platform/plans/page.tsx`, `apps/web/src/app/platform/tenants/page.tsx`, `apps/web/src/app/platform/tenants/[id]/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`.
+
 ### `feat(demo-2min-offline-autosync-ecommerce-and-routes-redesign)` (22:22) — Modo Demo 2 min aislado, Hardware/Impresión Modo Claro + Cajón en Plan Pers., Auto-sync Offline, Envíos y Retiro punta a punta y Rutas simplificadas sin mapas
 - **Modo Demo de 2 minutos 100% aislado (`auth.ts`, `auth.routes.ts`, `AuthContext.tsx`, `DashboardShell.tsx`, `login/page.tsx`):**
   - Eliminado el 3er usuario demo (`RETAIL_PLUS` / Franquicias); quedan únicamente las 2 demos (**Gastronomía** y **Comercio y Servicios**).

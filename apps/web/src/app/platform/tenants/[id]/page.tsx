@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
@@ -28,7 +28,9 @@ import platformApi from '@/lib/platformApi';
 import {
   DEFAULT_PRICING,
   buildPlanTiers,
+  computeCustomMonthlyPrice,
   fetchLivePricing,
+  getDynamicCustomModules,
   getPlanTierMeta,
   normalizePlanKey,
   type PlanTierKey,
@@ -122,35 +124,6 @@ interface ActivityData {
   afipConfig: { cuit: string; production: boolean } | null;
 }
 
-const ALL_MODULES = [
-  { key: 'hasPOS', label: 'POS / Ventas', desc: 'Punto de venta y cobros' },
-  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Menú público con fotos y QR' },
-  { key: 'hasOnlineOrders', label: 'Pedidos Online (KDS)', desc: 'Pedidos desde Carta Pública y Monitor' },
-  { key: 'hasCashRegister', label: 'Caja', desc: 'Control de caja registradora' },
-  { key: 'hasBilling', label: 'Facturación ARCA', desc: 'Facturación electrónica AFIP' },
-  { key: 'hasStats', label: 'Estadísticas', desc: 'Reportes y dashboards' },
-  { key: 'hasSuppliers', label: 'Proveedores', desc: 'Compras y proveedores' },
-  { key: 'hasExpenses', label: 'Gastos', desc: 'Gastos operativos' },
-  { key: 'hasQuotes', label: 'Cotizaciones', desc: 'Presupuestos a clientes' },
-  { key: 'hasReturns', label: 'Devoluciones', desc: 'Devoluciones y NC' },
-  { key: 'hasCRM', label: 'CRM', desc: 'Gestión de clientes' },
-  { key: 'hasCreditAccount', label: 'Cta. Corriente', desc: 'Ventas fiadas / a crédito' },
-  { key: 'hasFinancialReports', label: 'Financiero', desc: 'P&L, costos y márgenes' },
-  { key: 'hasAutoPurchases', label: 'Pedidos Auto', desc: 'Reposición automática' },
-  { key: 'hasNotifications', label: 'Notificaciones', desc: 'Alertas y avisos' },
-  { key: 'hasBarcodeScanner', label: 'Escáner', desc: 'Código de barras en POS' },
-  { key: 'hasPaymentGateway', label: 'Cobranzas', desc: 'MercadoPago y links de pago' },
-  { key: 'hasEcommerce', label: 'E-commerce', desc: 'Tiendanube / Mercado Libre' },
-  { key: 'hasAppointments', label: 'Turnos', desc: 'Agenda y reservas' },
-  { key: 'hasMobileApp', label: 'App Móvil', desc: 'PWA para empleados' },
-  { key: 'hasLiveDashboard', label: 'Panel en Vivo', desc: 'Dashboard tiempo real' },
-  { key: 'hasWhatsapp', label: 'WhatsApp', desc: 'Bot y alertas WhatsApp' },
-  { key: 'hasExpiry', label: 'Vencimientos', desc: 'Control de lotes y vencimientos' },
-  { key: 'hasTables', label: 'Mesas / Salón', desc: 'Mapa de mesas y comandas' },
-  { key: 'hasHR', label: 'Personal / RRHH', desc: 'Permisos, fichajes y liquidación' },
-  { key: 'hasFranchise', label: 'Franquicias HQ', desc: 'Panel multi-sucursal corporativo' },
-];
-
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat('es-AR', {
     style: 'currency',
@@ -173,6 +146,9 @@ export default function TenantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Banco único de módulos (idéntico al Landing, /precios, Configuración → Plan y /platform/plans)
+  const bankModules = useMemo(() => getDynamicCustomModules(livePricing), [livePricing]);
 
   useEffect(() => {
     fetchLivePricing().then(setLivePricing);
@@ -212,9 +188,10 @@ export default function TenantDetailPage() {
     setLastPaymentDate(sub.lastPaymentDate ? String(sub.lastPaymentDate).slice(0, 10) : '');
     setSubActive(!!sub.isActive);
     const nextMods: Record<string, boolean> = {};
-    for (const m of ALL_MODULES) nextMods[m.key] = sub[m.key] === true;
+    for (const m of bankModules) nextMods[m.key] = sub[m.key] === true;
+    nextMods.hasMenu = sub.hasMenu === true;
     setModules(nextMods);
-  }, []);
+  }, [bankModules]);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -248,21 +225,38 @@ export default function TenantDetailPage() {
     loadAll();
   }, [loadAll]);
 
+  const computeCustomPriceForMap = useCallback(
+    (modMap: Record<string, boolean>) => {
+      const activeKeys = bankModules.filter((m) => Boolean(modMap[m.key])).map((m) => m.key);
+      return computeCustomMonthlyPrice(activeKeys, livePricing);
+    },
+    [bankModules, livePricing],
+  );
+
   const toggleModule = (key: string) => {
-    setModules((prev) => ({ ...prev, [key]: !prev[key] }));
+    setModules((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (planEnum === 'CUSTOM') {
+        setPrice(String(computeCustomPriceForMap(next)));
+      }
+      return next;
+    });
   };
 
   const applyModulePreset = (preset: 'ALL' | 'NONE' | 'MENU_ONLY' | 'POS_BASIC') => {
     const next: Record<string, boolean> = {};
-    for (const m of ALL_MODULES) next[m.key] = preset === 'ALL';
-    if (preset === 'MENU_ONLY') next.hasMenu = true;
+    for (const m of bankModules) next[m.key] = preset === 'ALL';
+    next.hasMenu = preset === 'ALL' || preset === 'MENU_ONLY' || preset === 'POS_BASIC';
     if (preset === 'POS_BASIC') {
       next.hasPOS = true;
       next.hasCashRegister = true;
-      next.hasStats = true;
+      next.hasCRM = true;
       next.hasBilling = true;
     }
     setModules(next);
+    if (planEnum === 'CUSTOM') {
+      setPrice(String(computeCustomPriceForMap(next)));
+    }
   };
 
   const handleSaveTenant = async () => {
@@ -286,18 +280,14 @@ export default function TenantDetailPage() {
 
   const computeDefaultModulesForTier = (tier: PlanTierKey): Record<string, boolean> => {
     const out: Record<string, boolean> = {};
-    for (const m of ALL_MODULES) out[m.key] = false;
+    for (const m of bankModules) out[m.key] = false;
+    out.hasMenu = true;
     if (tier === 'MENU_ONLY') {
-      out.hasMenu = true;
       return out;
     }
     if (tier === 'BASIC') {
       out.hasPOS = true;
       out.hasCashRegister = true;
-      out.hasReturns = true;
-      out.hasStats = true;
-      out.hasMobileApp = true;
-      out.hasMenu = true;
       out.hasOnlineOrders = true;
       out.hasCRM = true;
       return out;
@@ -305,10 +295,6 @@ export default function TenantDetailPage() {
     if (tier === 'PLUS') {
       out.hasPOS = true;
       out.hasCashRegister = true;
-      out.hasReturns = true;
-      out.hasStats = true;
-      out.hasMobileApp = true;
-      out.hasMenu = true;
       out.hasOnlineOrders = true;
       out.hasTables = true;
       out.hasHR = true;
@@ -320,11 +306,11 @@ export default function TenantDetailPage() {
       out.hasQuotes = true;
       out.hasAppointments = true;
       out.hasExpiry = true;
-      out.hasBarcodeScanner = true;
+      out.hasFinancialReports = true;
       return out;
     }
     if (tier === 'PRO') {
-      for (const m of ALL_MODULES) out[m.key] = true;
+      for (const m of bankModules) out[m.key] = true;
       return out;
     }
     return modules;
@@ -341,6 +327,16 @@ export default function TenantDetailPage() {
         return;
       }
 
+      const derivedFlags: Record<string, boolean> = {
+        ...modules,
+        hasMenu: businessProfile === 'GASTRONOMY' || planEnum === 'MENU_ONLY' || Boolean(modules.hasMenu),
+        hasReturns: Boolean(modules.hasPOS),
+        hasStats: Boolean(modules.hasPOS || modules.hasFinancialReports),
+        hasBarcodeScanner: Boolean(modules.hasPOS),
+        hasMobileApp: planEnum !== 'MENU_ONLY',
+        hasNotifications: Boolean(modules.hasPOS || modules.hasEcommerce || modules.hasOnlineOrders || modules.hasRoutes),
+      };
+
       const body: Record<string, any> = {
         plan: planEnum,
         planId: selectedPlanId || null,
@@ -350,7 +346,7 @@ export default function TenantDetailPage() {
         paymentStatus,
         paymentDueDate: paymentDueDate || null,
         lastPaymentDate: lastPaymentDate || null,
-        ...modules,
+        ...derivedFlags,
       };
 
       const res = await platformApi.put(`/platform/tenants/${tenant.id}/subscription`, body);
@@ -393,7 +389,8 @@ export default function TenantDetailPage() {
     );
   }
 
-  const activeModulesCount = ALL_MODULES.filter((m) => modules[m.key]).length;
+  const activeModulesCount = bankModules.filter((m) => modules[m.key]).length;
+  const liveCustomTotal = useMemo(() => computeCustomPriceForMap(modules), [computeCustomPriceForMap, modules]);
 
   return (
     <motion.div
@@ -641,16 +638,20 @@ export default function TenantDetailPage() {
                       if (Array.isArray(dynMods) && dynMods.length > 0) {
                         const modSet = new Set(dynMods);
                         const nextMap: Record<string, boolean> = {};
-                        for (const m of ALL_MODULES) nextMap[m.key] = modSet.has(m.key);
+                        for (const m of bankModules) nextMap[m.key] = modSet.has(m.key);
+                        nextMap.hasMenu = modSet.has('hasMenu') || nextTier === 'MENU_ONLY';
                         setModules(nextMap);
                       } else {
                         setModules(computeDefaultModulesForTier(nextTier));
                       }
-                    }
-                    const tierMeta = buildPlanTiers(livePricing).find((t) => t.key === nextTier);
-                    if (tierMeta) {
-                      setPrice(String(tierMeta.monthlyPrice));
-                      toast.info(`Plan ${tierMeta.name} preseleccionado con sus módulos. Tocá "Guardar Suscripción" para aplicar.`);
+                      const tierMeta = buildPlanTiers(livePricing).find((t) => t.key === nextTier);
+                      if (tierMeta) {
+                        setPrice(String(tierMeta.monthlyPrice));
+                        toast.info(`Plan ${tierMeta.name} preseleccionado con sus módulos. Tocá "Guardar cambios" para aplicar.`);
+                      }
+                    } else {
+                      setPrice(String(computeCustomPriceForMap(modules)));
+                      toast.info('Plan Pers. seleccionado — el precio se calcula automáticamente según los módulos elegidos.');
                     }
                   }}
                   options={buildPlanTiers(livePricing).map((t) => ({
@@ -748,8 +749,13 @@ export default function TenantDetailPage() {
           <div className="bg-navy-light border border-gold/10 rounded-2xl p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-sm font-semibold text-ivory/90">
-                  Módulos habilitados ({activeModulesCount} de {ALL_MODULES.length})
+                <h2 className="text-sm font-semibold text-ivory/90 flex items-center gap-2 flex-wrap">
+                  <span>Módulos habilitados ({activeModulesCount} de {bankModules.length})</span>
+                  {planEnum === 'CUSTOM' && (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-gold/15 border border-gold/30 text-xs font-extrabold text-gold tabular-nums">
+                      Base {formatCurrency(livePricing.plans.CUSTOM_BASE)} + módulos = {formatCurrency(liveCustomTotal)}/mes
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-ivory/45 mt-0.5">
                   Activá o desactivá módulos individuales para este cliente. Bloquear un módulo solo oculta el acceso y <strong>jamás borra datos</strong>.
@@ -787,9 +793,10 @@ export default function TenantDetailPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {ALL_MODULES.map((mod) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {bankModules.map((mod) => {
                 const active = !!modules[mod.key];
+                const modPrice = livePricing.modules[mod.key] ?? mod.defaultPrice;
                 return (
                   <button
                     key={mod.key}
@@ -797,8 +804,8 @@ export default function TenantDetailPage() {
                     onClick={() => toggleModule(mod.key)}
                     className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all ${
                       active
-                        ? 'bg-gold/12 border-gold/35 text-gold'
-                        : 'bg-navy border-gold/10 text-ivory/40 hover:text-ivory/75 hover:border-gold/20'
+                        ? 'bg-gold/15 border-gold/40 text-gold'
+                        : 'bg-navy border-ivory/15 text-ivory/60 hover:text-ivory hover:border-gold/30'
                     }`}
                   >
                     <div
@@ -819,9 +826,28 @@ export default function TenantDetailPage() {
                         </svg>
                       )}
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-tight">{mod.label}</p>
-                      <p className="text-[11px] opacity-70 mt-0.5">{mod.desc}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <p className="text-xs font-bold leading-tight text-ivory">{mod.label}</p>
+                        {planEnum === 'CUSTOM' && modPrice > 0 && (
+                          <span className="text-[10px] font-extrabold text-gold tabular-nums shrink-0">
+                            +{formatCurrency(modPrice)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        {mod.audience === 'GASTRONOMY' && (
+                          <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
+                            Gastro
+                          </span>
+                        )}
+                        {mod.audience === 'RETAIL' && (
+                          <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-300 text-[9px] font-bold uppercase">
+                            Comercio
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ivory/55 mt-1 leading-snug">{mod.desc}</p>
                     </div>
                   </button>
                 );

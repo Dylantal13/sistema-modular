@@ -13,14 +13,13 @@ import {
   type PlatformPricingData,
 } from '@/lib/plan-catalog';
 
-const BASE_MODULE_EXTRAS = [
-  { key: 'hasMenu', label: 'Carta Digital QR', desc: 'Carta pública con QR y catálogo online base.', group: 'Base de Plataforma', audience: 'GASTRONOMY' as const },
-  { key: 'hasReturns', label: 'Devoluciones y Cambios', desc: 'Gestión de notas de crédito internas y reingreso de stock.', group: 'Operación y Ventas', audience: 'BOTH' as const },
-  { key: 'hasStats', label: 'Estadísticas y Reportes', desc: 'Dashboard de ventas, productos más vendidos y métricas.', group: 'Operación y Ventas', audience: 'BOTH' as const },
-  { key: 'hasBarcodeScanner', label: 'Lector de Códigos de Barras', desc: 'Soporte para escáner USB y generación de etiquetas.', group: 'Operación y Ventas', audience: 'RETAIL' as const },
-  { key: 'hasMobileApp', label: 'App Mobile (PWA)', desc: 'Acceso optimizado desde celular e instalación PWA.', group: 'Base de Plataforma', audience: 'BOTH' as const },
-  { key: 'hasNotifications', label: 'Alertas y Notificaciones', desc: 'Avisos en tiempo real de stock bajo, pedidos y caja.', group: 'Analítica y Expansión', audience: 'BOTH' as const },
-];
+const CARTA_QR_BASE_MOD = {
+  key: 'hasMenu',
+  label: 'Carta Digital QR (Base)',
+  desc: 'Carta pública con QR y catálogo online base para gastronomía.',
+  group: 'Base de Plataforma',
+  audience: 'GASTRONOMY' as const,
+};
 
 type FixedPlanKey = 'MENU_ONLY' | 'BASIC' | 'PLUS' | 'PRO';
 
@@ -56,11 +55,11 @@ export default function PlatformPlansPage() {
     loadData();
   }, []);
 
+  // Banco único de módulos (idéntico al Landing, /precios, Configuración y /platform/tenants)
   const allBankModules = (() => {
     const dynamic = getDynamicCustomModules(pricing);
-    const seen = new Set(dynamic.map((m) => m.key));
-    const extras = BASE_MODULE_EXTRAS.filter((m) => !seen.has(m.key));
-    return [...extras, ...dynamic];
+    const hasMenuInBank = dynamic.some((m) => m.key === 'hasMenu');
+    return hasMenuInBank ? dynamic : [CARTA_QR_BASE_MOD, ...dynamic];
   })();
 
   const openEditModules = (key: FixedPlanKey, name: string) => {

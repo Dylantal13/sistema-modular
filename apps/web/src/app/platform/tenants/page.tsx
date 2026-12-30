@@ -24,7 +24,14 @@ import {
   Ban,
 } from 'lucide-react';
 import platformApi from '@/lib/platformApi';
-import { computeCustomMonthlyPrice, DEFAULT_PRICING, getPlanTierMeta } from '@/lib/plan-catalog';
+import {
+  computeCustomMonthlyPrice,
+  DEFAULT_PRICING,
+  fetchLivePricing,
+  getDynamicCustomModules,
+  getPlanTierMeta,
+  type PlatformPricingData,
+} from '@/lib/plan-catalog';
 import { toast } from 'sonner';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 
@@ -232,33 +239,19 @@ export default function PlatformTenantsPage() {
       setSeedingDemos(false);
     }
   };
-  const DYNAMIC_MODULE_FLAGS: Array<{ key: string; label: string }> = [
-    { key: 'hasPOS', label: 'Punto de Venta (POS)' },
-    { key: 'hasCashRegister', label: 'Caja y Turnos' },
-    { key: 'hasBilling', label: 'Facturación ARCA' },
-    { key: 'hasFinancialReports', label: 'Estadísticas y Finanzas' },
-    { key: 'hasCRM', label: 'Clientes (CRM)' },
-    { key: 'hasCreditAccount', label: 'Cuenta Corriente' },
-    { key: 'hasRoutes', label: 'Rutas y Reparto' },
-    { key: 'hasEcommerce', label: 'Tienda Online' },
-    { key: 'hasOnlineOrders', label: 'Pedidos Online' },
-    { key: 'hasMenu', label: 'Carta Digital QR' },
-    { key: 'hasTables', label: 'Mesas / Salón' },
-    { key: 'hasAppointments', label: 'Turnos y Agenda' },
-    { key: 'hasHR', label: 'Personal y RRHH' },
-    { key: 'hasWhatsapp', label: 'WhatsApp Bot' },
-    { key: 'hasFranchise', label: 'Franquicias' },
-    { key: 'hasSuppliers', label: 'Proveedores y Compras' },
-    { key: 'hasExpenses', label: 'Gastos' },
-    { key: 'hasExpiry', label: 'Vencimientos y Lotes' },
-    { key: 'hasReturns', label: 'Devoluciones' },
-  ];
+  const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
+  useEffect(() => {
+    fetchLivePricing().then(setLivePricing);
+  }, []);
+
+  // Banco único de módulos (idéntico al Landing, /precios, Configuración y /platform/plans)
+  const DYNAMIC_MODULE_FLAGS = getDynamicCustomModules(livePricing);
 
   const computeFlagsPrice = (flags: Record<string, boolean>) => {
     const activeKeys = Object.entries(flags)
       .filter(([, enabled]) => Boolean(enabled))
       .map(([k]) => k);
-    return computeCustomMonthlyPrice(activeKeys, DEFAULT_PRICING);
+    return computeCustomMonthlyPrice(activeKeys, livePricing);
   };
 
   const INITIAL_CUSTOM_FLAGS: Record<string, boolean> = {

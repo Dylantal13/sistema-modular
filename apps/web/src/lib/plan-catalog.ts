@@ -84,7 +84,7 @@ export const CUSTOM_MODULE_OPTIONS: CustomModuleOption[] = [
   { key: 'hasAutoPurchases', label: 'Reposición Automática + OCR', desc: 'Pedidos sugeridos por stock bajo y lectura de facturas.', group: 'Analítica y Expansión', defaultPrice: 3000, requires: ['hasSuppliers'] },
   { key: 'hasPaymentGateway', label: 'Cobranzas / Mercado Pago QR y Point', desc: 'Integración de cobros digitales, QR dinámico y Point.', group: 'Analítica y Expansión', defaultPrice: 3000 },
   { key: 'hasEcommerce', label: 'Tienda Online (E-commerce)', desc: 'Tienda pública con carrito, pedidos de tienda, stock sincronizado y envíos.', group: 'Analítica y Expansión', defaultPrice: 3500, audience: 'RETAIL' },
-  { key: 'hasRoutes', label: 'Rutas de Reparto y Preventa', desc: 'Hojas de ruta, entregas de pedidos, visitas a locales con lista de precios y optimización con Google Maps.', group: 'Analítica y Expansión', defaultPrice: 3000, audience: 'RETAIL' },
+  { key: 'hasRoutes', label: 'Rutas de Reparto y Preventa', desc: 'Zonas fijas con clientes y pedidos agrupados, Hojas de Depósito (Pesables, No Pesables y Hoja de Ruta) y cobro directo.', group: 'Analítica y Expansión', defaultPrice: 3000, audience: 'RETAIL' },
   { key: 'hasFranchise', label: 'Multi-Sucursal y Franquicias (HQ)', desc: 'Panel corporativo, catálogo central y royalties.', group: 'Analítica y Expansión', defaultPrice: 4500, requires: ['hasPOS', 'hasFinancialReports'] },
 ];
 
