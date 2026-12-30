@@ -177,7 +177,7 @@ export default function ProductFormModal({
         sellByWeight: true,
         sellByPieceVariableWeight: true,
         price: '',
-        estimatedPieceWeight: f.estimatedPieceWeight || '1',
+        estimatedPieceWeight: '',
         priceDisplayUnit: 'kg',
       }));
       return;

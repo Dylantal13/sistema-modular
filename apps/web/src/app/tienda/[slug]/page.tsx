@@ -1080,9 +1080,6 @@ export default function OnlineStorePage() {
                                 }`}
                               >
                                 <span className="font-semibold">Precio aprox.</span> según peso real
-                                {p.sellByPieceVariableWeight && Number(p.estimatedPieceWeight) > 0 && (
-                                  <span> (~{Number(p.estimatedPieceWeight)} {p.unit || 'kg'}/pieza)</span>
-                                )}
                                 {marginG > 0 && (
                                   <span className="block mt-0.5">
                                     Variación de peso: <span className="font-bold">±{marginG}g</span>

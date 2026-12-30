@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(deposito,tienda): quitar filtro temporal en Hojas de Depósito, quitar "~1 kg/pieza" por defecto y priorizar precio /kg de lista` (18:23) — Limpieza en Hojas de Depósito y precios pesables en Tienda
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** eliminado el filtro temporal (`Desde`, `Hasta`, `Hoy`, `Todo`) para mostrar directamente las hojas activas e historial por pedido de la ruta.
+- **Productos pesables y Tienda Online (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/api/src/routes/menu.routes.ts`):**
+  - Eliminado el `estimatedPieceWeight: '1'` silencioso por defecto al elegir *Pieza pesable (/kg)* y quitado el texto `(~1 kg/pieza)` del cartelito en Tienda Online.
+  - En `resolvePrimaryWebPrice`, para productos `sellByPieceVariableWeight` ahora se prioriza `override.price` cargado en la Lista de Precios web para evitar mostrar `$ 0` cuando el producto no tiene precio base propio.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `fix(tienda): quitar badge "Catálogo informativo" del header en modo solo lectura` (18:13) — Header más limpio en Tienda Online
 - **Tienda pública (`apps/web/src/app/tienda/[slug]/page.tsx`):** eliminado el chip `"Catálogo informativo"` del encabezado superior cuando la tienda está en modo solo lectura para mantener una cabecera limpia.
 - **Archivos:** `apps/web/src/app/tienda/[slug]/page.tsx`, `CHANGELOG.md`.

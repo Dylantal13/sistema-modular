@@ -8,7 +8,6 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import { useRealtime } from '@/context/RealtimeContext';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 
@@ -158,17 +157,14 @@ export default function RouteLogisticsModal({
   routeName,
   availableRoutes,
   onChangeRoute,
-  initialDateFrom,
-  initialDateTo,
+  initialDateFrom: _initialDateFrom,
+  initialDateTo: _initialDateTo,
   storeName,
   isAdmin,
   initialTab = 'weigh',
   onClose,
   onUpdated,
 }: Props) {
-  const todayIso = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
-  const [sheetFrom, setSheetFrom] = useState<string>(initialDateFrom ?? todayIso);
-  const [sheetTo, setSheetTo] = useState<string>(initialDateTo ?? todayIso);
   const [tab, setTab] = useState<'weigh' | 'full' | 'route' | 'history'>(initialTab);
   const [data, setData] = useState<LoadSheetPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -379,12 +375,8 @@ export default function RouteLogisticsModal({
   };
 
   const buildLoadSheetUrl = useCallback(() => {
-    const params = new URLSearchParams();
-    if (sheetFrom) params.set('from', sheetFrom);
-    if (sheetTo) params.set('to', sheetTo);
-    const qs = params.toString();
-    return `/routes/${routeId}/load-sheet${qs ? `?${qs}` : ''}`;
-  }, [routeId, sheetFrom, sheetTo]);
+    return `/routes/${routeId}/load-sheet`;
+  }, [routeId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -592,16 +584,9 @@ export default function RouteLogisticsModal({
       minute: '2-digit',
       hour12: false,
     });
-    const periodLabel = sheetFrom && sheetTo
-      ? (sheetFrom === sheetTo ? sheetFrom.split('-').reverse().join('/') : `${sheetFrom.split('-').reverse().join('/')} a ${sheetTo.split('-').reverse().join('/')}`)
-      : sheetFrom
-        ? `Desde ${sheetFrom.split('-').reverse().join('/')}`
-        : sheetTo
-          ? `Hasta ${sheetTo.split('-').reverse().join('/')}`
-          : 'Todos los pedidos';
     printHtml(
       `Hoja de Ruta — ${routeName}`,
-      `<h1>Hoja de Ruta — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Período: ${esc(periodLabel)} · Impreso: <strong>${esc(printedAt)}</strong> · Pedidos: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
+      `<h1>Hoja de Ruta — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Impreso: <strong>${esc(printedAt)}</strong> · Pedidos: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
     );
   };
 
@@ -668,52 +653,6 @@ export default function RouteLogisticsModal({
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* Filtro de período / día específico de los pedidos en las hojas */}
-        <div className="px-3.5 sm:px-5 py-2.5 border-b border-ivory/10 bg-navy/30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 min-w-0">
-            <div className="min-w-0 sm:w-40">
-              <CustomDatePicker
-                value={sheetFrom}
-                onChange={setSheetFrom}
-                allowClear
-                placeholder="Desde"
-                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy"
-              />
-            </div>
-            <div className="min-w-0 sm:w-40">
-              <CustomDatePicker
-                value={sheetTo}
-                onChange={setSheetTo}
-                allowClear
-                placeholder="Hasta"
-                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !bg-navy"
-              />
-            </div>
-          </div>
-          <div className="flex items-center justify-center sm:justify-end gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => { setSheetFrom(todayIso); setSheetTo(todayIso); }}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
-                sheetFrom === todayIso && sheetTo === todayIso
-                  ? 'bg-gold/15 border-gold/40 text-gold'
-                  : 'bg-white/5 border-ivory/15 text-ivory/70 hover:text-ivory'
-              }`}
-            >
-              Hoy
-            </button>
-            {(sheetFrom || sheetTo) && (
-              <button
-                type="button"
-                onClick={() => { setSheetFrom(''); setSheetTo(''); }}
-                className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/70"
-              >
-                Todo
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Tabs en 1 sola fila pareja (responsive en mobile) */}

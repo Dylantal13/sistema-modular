@@ -306,12 +306,16 @@ router.get('/public/:slug', async (req: Request, res: Response) => {
     const resolvePrimaryWebPrice = (p: (typeof orderedProducts)[number]) => {
       if (!primaryWebList) return p.price;
       const override = p.priceEntries?.find((pe) => pe.priceListId === primaryWebList.id);
+      // Para piezas pesables (/kg), el precio se carga directamente en la Lista de Precios: priorizar override.price
+      if (override && p.sellByPieceVariableWeight && Number(override.price) > 0) {
+        return String(Math.round(Number(override.price)));
+      }
       const useCost = !p.sellByPieceVariableWeight && primaryWebList.baseSource === 'COST' && p.costPrice != null && Number(p.costPrice) > 0;
       const base = useCost ? Number(p.costPrice) : Number(p.price);
-      if (override && override.marginPct !== null && override.marginPct !== undefined) {
+      if (override && override.marginPct !== null && override.marginPct !== undefined && base > 0) {
         return String(Math.max(0, Math.round(base * (1 + Number(override.marginPct) / 100))));
       }
-      if (override && Number(override.price) > 0) return override.price;
+      if (override && Number(override.price) > 0) return String(Math.round(Number(override.price)));
       if (primaryWebList.type === 'PERCENTAGE') {
         const pct = Number(primaryWebList.adjustmentPct ?? 0);
         return String(Math.max(0, Math.round(base * (1 + pct / 100))));
