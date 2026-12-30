@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(deploy): tablas reales en migración decimal stock y optimización Dockerfile.api` (01:18) — Corrección de fallo de arranque en Dokploy (`api` unhealthy)
+- **Migración Prisma (`packages/database/prisma/migrations/20261230004000_stock_quantity_decimal/migration.sql`):** corregidos los nombres de tabla de `"Product"` / `"PurchaseItem"` a los nombres reales en PostgreSQL (`"products"` y `"purchase_items"`, definidos por `@@map`), que hacían fallar `prisma migrate deploy` con `relation "Product" does not exist` y dejaban el contenedor `api` en estado `unhealthy`.
+- **Recuperación automática + build rápido (`Dockerfile.api`):**
+  - Agregado `npx prisma migrate resolve --rolled-back 20261230004000_stock_quantity_decimal ... 2>/dev/null || true` antes de `prisma migrate deploy` para destrabar automáticamente la migración fallida en producción (`P3009`).
+  - Reemplazado `chown -R node:node /app` (que tardaba ~9.5 min por copiar todo `node_modules` en una nueva capa Docker) por `--chown=node:node` en los `COPY` propios y `chown` únicamente sobre `/app/apps/api/whatsapp_sessions`.
+- **Archivos:** `packages/database/prisma/migrations/20261230004000_stock_quantity_decimal/migration.sql`, `Dockerfile.api`, `CHANGELOG.md`.
+
 ### `security/fix(audit-v4)` (00:49) — Auditoría integral v4.1: blindaje pedidos/compras, SuperAdmin `HttpOnly`, stock `Decimal(12,3)`, `rawBody` HMAC, `Dockerfile.api` limpio y `npm audit fix` (0 críticas)
 - **Integridad de dinero y stock (`apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/purchases.routes.ts`):**
   - `PATCH /api/menu/orders/:id` (`DB-04`): bloquea con `409 Conflict` la modificación de pedidos ya cobrados (`saleId != null`) o entregados (`DELIVERED`), preserva `deliveryFee` al recalcular `nextTotal` y sincroniza `DeliveryRouteStop.amountToCollect` dentro de `$transaction`.

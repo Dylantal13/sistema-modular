@@ -34,15 +34,15 @@ ENV NODE_ENV=production
 ENV API_PORT=4000
 
 COPY --from=api-builder /app/node_modules ./node_modules
-COPY --from=api-builder /app/package.json ./
-COPY --from=api-builder /app/apps/api/dist ./apps/api/dist
-COPY --from=api-builder /app/apps/api/package.json ./apps/api/
-COPY --from=api-builder /app/packages/database ./packages/database
+COPY --from=api-builder --chown=node:node /app/package.json ./
+COPY --from=api-builder --chown=node:node /app/apps/api/dist ./apps/api/dist
+COPY --from=api-builder --chown=node:node /app/apps/api/package.json ./apps/api/
+COPY --from=api-builder --chown=node:node /app/packages/database ./packages/database
 
-RUN mkdir -p /app/apps/api/whatsapp_sessions && chown -R node:node /app
+RUN mkdir -p /app/apps/api/whatsapp_sessions && chown -R node:node /app/apps/api/whatsapp_sessions
 
 USER node
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "npx prisma migrate deploy --schema packages/database/prisma/schema.prisma && node apps/api/dist/index.js"]
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20261230004000_stock_quantity_decimal --schema packages/database/prisma/schema.prisma 2>/dev/null || true; npx prisma migrate deploy --schema packages/database/prisma/schema.prisma && node apps/api/dist/index.js"]
