@@ -2744,6 +2744,37 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
   }
 });
 
+// DELETE /api/menu/orders/:id — Eliminar un pedido finalizado/cancelado (solo Admin)
+router.delete('/orders/:id', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo los administradores pueden eliminar pedidos.' });
+      return;
+    }
+    const order = await prisma.menuOrder.findFirst({
+      where: { id: req.params.id, tenantId },
+      select: { id: true, orderNumber: true, status: true },
+    });
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.deliveryRouteStop.deleteMany({
+        where: { tenantId, orderId: order.id },
+      });
+      await tx.menuOrder.delete({
+        where: { id: order.id },
+      });
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[DELETE /api/menu/orders/:id]', err);
+    res.status(500).json({ error: 'No se pudo eliminar el pedido' });
+  }
+});
+
 // POST /api/menu/orders/:id/convert-sale — Cobrar pedido: crea Venta real, descuenta stock y suma en Caja
 router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
   try {

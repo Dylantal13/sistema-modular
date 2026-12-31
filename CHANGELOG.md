@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(pedidos): permitir al administrador eliminar pedidos finalizados/cancelados` (02:16) — Eliminación de pedidos finalizados desde Acciones
+- **API (`apps/api/src/routes/menu.routes.ts`):** nuevo endpoint `DELETE /api/menu/orders/:id` (solo Admin) que elimina el pedido y sus paradas vinculadas en `delivery_route_stops`.
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** nueva opción **"Eliminar pedido"** dentro del menú **Acciones** en pedidos entregados/finalizados o cancelados con diálogo de confirmación.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos): corregir cobro / envío a Cuenta Corriente con pesos decimales o stock insuficiente y quitar leyenda "Solo Administrador"` (02:13) — Cobro de pedidos sin errores
 - **API Pedidos (`apps/api/src/routes/menu.routes.ts` — `POST /orders/:id/collect`):**
   - Corrige la creación de `SaleItem` guardando `quantity` entero y `weightQuantity` decimal para productos pesados (ej. `2.9 kg`), valida que los `productId` existan en BD y pasa `allowNegativeForOffline: true` a `deductProductStockTx` para que el cobro/envío a Cuenta Corriente de un pedido ya entregado nunca se trabe por stock insuficiente.

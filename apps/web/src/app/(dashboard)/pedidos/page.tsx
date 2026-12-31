@@ -2409,6 +2409,35 @@ export default function MonitorPedidosPage() {
                 </button>
               </>
             )}
+            {isAdminUser && (orderActionMenu.order.status === 'DELIVERED' || orderActionMenu.order.status === 'CANCELLED') && (
+              <>
+                <div className="my-1 border-t border-ivory/10" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const target = orderActionMenu.order;
+                    setOrderActionMenu(null);
+                    const ok = await confirmDialog({
+                      title: `Eliminar Pedido #${target.orderNumber}`,
+                      message: `¿Querés eliminar definitivamente el Pedido #${target.orderNumber} (${target.customerName || 'Cliente'}) de la lista de pedidos?`,
+                      confirmLabel: 'Eliminar',
+                    });
+                    if (!ok) return;
+                    try {
+                      await api.delete(`/menu/orders/${target.id}`);
+                      toast.success(`Pedido #${target.orderNumber} eliminado`);
+                      await loadOrders(true);
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.error ?? 'No se pudo eliminar el pedido');
+                    }
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-red-400 hover:bg-red-500/15 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  Eliminar pedido
+                </button>
+              </>
+            )}
           </div>
         </>,
         document.getElementById('tenant-dashboard-root') ?? document.body,
