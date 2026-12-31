@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `chore(db): migración para eliminar ventas en $0 sin CAE y sus intentos fallidos en cola ARCA` (13:05) — Limpieza definitiva de ventas $0 previas
+- **Migración SQL (`packages/database/prisma/migrations/20261231130500_cleanup_zero_total_sales/migration.sql`):** elimina automáticamente al desplegar todas las ventas en `$0` sin CAE (`sales.total <= 0 AND cae IS NULL`), junto con sus registros relacionados en `billing_queue_items`, `sale_documents`, `sale_payments`, `sale_items` y pedidos `$0` asociados.
+- **Archivos:** `packages/database/prisma/migrations/20261231130500_cleanup_zero_total_sales/migration.sql`, `CHANGELOG.md`.
+
 ### `fix(ui): detectar desbordes leves (> 0.5px) y carga de fuentes en MarqueeText` (12:57) — Desplazamiento suave también cuando se corta por pocos píxeles
 - **MarqueeText (`apps/web/src/components/ui/MarqueeText.tsx`):** bajado el umbral de activación de `> 3px` a `> 0.5px` comparando `getBoundingClientRect()` y `scrollWidth`, observando también `inner` y `document.fonts.ready` para que textos apenas cortados (como *"Todos los proveedores"*) se desplacen lateralmente de forma fluida.
 - **Archivos:** `apps/web/src/components/ui/MarqueeText.tsx`, `CHANGELOG.md`.
