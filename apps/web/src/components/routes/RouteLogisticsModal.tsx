@@ -206,8 +206,12 @@ export default function RouteLogisticsModal({
     [checklistStorageKey],
   );
 
-  const toggleItemChecked = (orderId: string, itemIdx: number) => {
-    const key = `${orderId}:${itemIdx}`;
+  const toggleItemChecked = (order: LoadSheetOrder, it: LoadSheetItem) => {
+    if (it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0)) {
+      toast.warning(`Primero cargá el peso real de "${it.name}" en la Hoja de Pesables`);
+      return;
+    }
+    const key = `${order.id}:${it.index}`;
     setCheckedKeys((prev) => {
       const next = { ...prev, [key]: !prev[key] };
       persistChecklist(next);
@@ -216,6 +220,11 @@ export default function RouteLogisticsModal({
   };
 
   const toggleOrderChecked = (order: LoadSheetOrder) => {
+    const hasUnweighed = order.items.some((it) => it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0));
+    if (hasUnweighed) {
+      toast.warning('No podés controlar este pedido hasta cargar el peso real de todos los productos pesables');
+      return;
+    }
     const allChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
     setCheckedKeys((prev) => {
       const next = { ...prev };
@@ -1401,16 +1410,21 @@ export default function RouteLogisticsModal({
                       {/* Ítems del pedido */}
                       <div className="p-3.5 sm:px-4 space-y-2">
                         {order.items.map((it) => {
-                          const itemDone = Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                          const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
+                          const itemDone = !needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]);
                           return (
                             <button
                               key={it.index}
                               type="button"
-                              onClick={() => toggleItemChecked(order.id, it.index)}
+                              disabled={needsWeigh}
+                              onClick={() => toggleItemChecked(order, it)}
+                              title={needsWeigh ? 'Primero cargá el peso real en Hoja de Pesables' : undefined}
                               className={`w-full text-left flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
-                                itemDone
-                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
-                                  : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
+                                needsWeigh
+                                  ? 'bg-navy/25 border-ivory/10 text-ivory/55 cursor-not-allowed opacity-75'
+                                  : itemDone
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
+                                    : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
                               }`}
                             >
                               <span className="inline-flex items-center gap-2.5 min-w-0">

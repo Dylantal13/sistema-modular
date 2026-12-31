@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(deposito): impedir confirmar/tildar en Hoja de Ruta artículos pesables sin peso real` (22:53) — Bloqueo de ítems "Sin pesar"
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** deshabilitado el tilde individual (`toggleItemChecked`) y el tilde completo de pedido (`toggleOrderChecked`) en la **Hoja de Ruta** cuando un producto pesable todavía no tiene cargado su peso real (`Sin pesar`).
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `39d7108` (22:51) — Agregar línea de troquelado (`✂`) entre etiquetas de bandeja/caja en Depósito
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** agregada línea punteada de troquelado (`✂ - - - - - ✂`) con margen entre etiquetas en `handlePrintBoxLabels` para facilitar el corte manual.
 - **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
