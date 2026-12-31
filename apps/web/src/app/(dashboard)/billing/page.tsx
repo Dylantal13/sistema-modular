@@ -595,6 +595,15 @@ export default function BillingPage() {
 
   // ── AFIP emit modal ─────────────────────────────────────────────────────
   const [afipModal,         setAfipModal]         = useState<{ sale: Sale } | null>(null);
+  const [emittingSaleIds,   setEmittingSaleIds]   = useState<Record<string, boolean>>({});
+  const [focusedSaleId,     setFocusedSaleId]     = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const sId = sp.get('saleId');
+    if (sId) setFocusedSaleId(sId);
+  }, []);
   const [afipInvoiceType,   setAfipInvoiceType]   = useState<AfipDocType>('AFIP_C');
   const [afipRecipientName, setAfipRecipientName] = useState('');
   const [afipRecipientDoc,  setAfipRecipientDoc]  = useState('');
@@ -688,10 +697,22 @@ export default function BillingPage() {
   // ── Emit AFIP invoice ──────────────────────────────────────────────────
   const handleEmitAfip = async (postAction: 'none' | 'print' | 'whatsapp' = 'none') => {
     if (!afipModal) return;
+    const targetSale = afipModal.sale;
+    const alreadyHasArca = Boolean(
+      targetSale.cae ||
+      targetSale.invoiceStatus === 'ISSUED' ||
+      (targetSale.documents ?? []).some((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C'),
+    );
+    if (alreadyHasArca) {
+      toast.error('Esta venta ya fue facturada en ARCA. No se puede emitir una segunda factura.');
+      setAfipModal(null);
+      return;
+    }
     setAfipSaving(true);
+    setEmittingSaleIds((prev) => ({ ...prev, [targetSale.id]: true }));
     try {
       const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated: boolean; afipMeta?: AfipMeta }>(
-        `/billing/emit/${afipModal.sale.id}`,
+        `/billing/emit/${targetSale.id}`,
         {
           invoiceType:          afipInvoiceType,
           recipientName:        afipRecipientName || undefined,
@@ -709,14 +730,14 @@ export default function BillingPage() {
         return {
           ...prev,
           data: prev.data.map((s) =>
-            s.id === afipModal.sale.id
+            s.id === targetSale.id
               ? { ...s, ...updated, documents: [...(s.documents ?? []), newDoc] }
               : s
           ),
         };
       });
       const label = afipInvoiceType === 'AFIP_B' ? 'Factura B' : afipInvoiceType === 'AFIP_A' ? 'Factura A' : 'Factura C';
-      const mergedSale = { ...afipModal.sale, ...updated };
+      const mergedSale = { ...targetSale, ...updated };
       const cfg = resolveTicketSettings(tenant);
       if (cfg.autoSavePdf || cfg.folderName) {
         const pdfRes = await saveInvoicePdfToFolder(buildPrintableInvoice(mergedSale, newDoc, meta, updated.simulated), cfg).catch(() => null);
@@ -748,7 +769,14 @@ export default function BillingPage() {
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir';
       toast.error(msg);
-    } finally { setAfipSaving(false); }
+    } finally {
+      setAfipSaving(false);
+      setEmittingSaleIds((prev) => {
+        const next = { ...prev };
+        delete next[targetSale.id];
+        return next;
+      });
+    }
   };
 
   const handleEmitCreditNote = async (sale: Sale, doc: SaleDocument) => {
@@ -822,6 +850,15 @@ export default function BillingPage() {
   };
 
   const openAfipModal = (sale: Sale) => {
+    const alreadyHasArca = Boolean(
+      sale.cae ||
+      sale.invoiceStatus === 'ISSUED' ||
+      (sale.documents ?? []).some((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C'),
+    );
+    if (alreadyHasArca) {
+      toast.error('Esta venta ya posee una Factura ARCA emitida.');
+      return;
+    }
     const defaultType: AfipDocType = isEmitterRI ? 'AFIP_B' : 'AFIP_C';
     setAfipModal({ sale });
     setAfipPreviewMode(false);
@@ -1737,33 +1774,60 @@ export default function BillingPage() {
                       )}
                     </div>
 
-                    {/* Desplegable unificado para emitir cualquier comprobante */}
-                    <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                      <CustomSelect
-                        value=""
-                        placeholder="Emitir comprobante..."
-                        onChange={(action) => handleRowAction(sale, action)}
-                        options={[
-                          {
-                            value: 'AFIP',
-                            label: !(Number(sale.total) > 0)
-                              ? 'Factura ARCA (importe $0 no facturable)'
-                              : afipMeta.verified
-                                ? (afipDocs.length > 0 ? 'Nueva Factura ARCA (A/B/C)' : 'Factura ARCA (A/B/C)')
-                                : 'Factura ARCA (configurar primero)',
-                            disabled: !afipMeta.verified || !(Number(sale.total) > 0),
-                          },
-                          { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
-                          { value: 'REMITO', label: 'Remito' },
-                          {
-                            value: 'MANUAL',
-                            label: !(Number(sale.total) > 0) ? 'Factura Interna ($0 no facturable)' : 'Factura Interna',
-                            disabled: !(Number(sale.total) > 0),
-                          },
-                        ]}
-                        buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
-                      />
-                    </div>
+                    {/* Acción de comprobante (bloqueo anti-duplicado ARCA + Facturando... -> Ver factura) */}
+                    {(() => {
+                      const primaryArcaDoc = afipDocs.find(
+                        (d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C',
+                      );
+                      const isAlreadyInvoiced = Boolean(primaryArcaDoc || sale.cae || sale.invoiceStatus === 'ISSUED');
+                      const isEmittingThis = Boolean(emittingSaleIds[sale.id]);
+                      return (
+                        <div className={`pt-1 flex flex-col gap-1.5 ${focusedSaleId === sale.id ? 'ring-2 ring-gold/60 rounded-xl p-1' : ''}`} onClick={(e) => e.stopPropagation()}>
+                          {isEmittingThis ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gold/15 border border-gold/40 text-xs font-bold text-gold opacity-80 cursor-wait"
+                            >
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Facturando...
+                            </button>
+                          ) : isAlreadyInvoiced && primaryArcaDoc ? (
+                            <button
+                              type="button"
+                              onClick={() => handlePrintArcaRespectingPaper(sale, primaryArcaDoc, afipMeta)}
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-400 transition-colors"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Ver factura
+                            </button>
+                          ) : (
+                            <CustomSelect
+                              value=""
+                              placeholder="Emitir comprobante..."
+                              onChange={(action) => handleRowAction(sale, action)}
+                              options={[
+                                {
+                                  value: 'AFIP',
+                                  label: !(Number(sale.total) > 0)
+                                    ? 'Factura ARCA (importe $0 no facturable)'
+                                    : afipMeta.verified
+                                      ? 'Factura ARCA (A/B/C)'
+                                      : 'Factura ARCA (configurar primero)',
+                                  disabled: !afipMeta.verified || !(Number(sale.total) > 0),
+                                },
+                                { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
+                                { value: 'REMITO', label: 'Remito' },
+                                {
+                                  value: 'MANUAL',
+                                  label: !(Number(sale.total) > 0) ? 'Factura Interna ($0 no facturable)' : 'Factura Interna',
+                                  disabled: !(Number(sale.total) > 0),
+                                },
+                              ]}
+                              buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
@@ -1973,34 +2037,65 @@ export default function BillingPage() {
                           </div>
                         </td>
 
-                        {/* Acción — Lista desplegable unificada */}
+                        {/* Acción — Bloqueo anti-duplicado ARCA + Facturando... -> Ver factura */}
                         <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-block w-48 text-left">
-                            <CustomSelect
-                              value=""
-                              placeholder="Emitir comprobante..."
-                              onChange={(action) => handleRowAction(sale, action)}
-                              options={[
-                                {
-                                  value: 'AFIP',
-                                  label: !(Number(sale.total) > 0)
-                                    ? 'Factura ARCA ($0 no facturable)'
-                                    : afipMeta.verified
-                                      ? (afipDocs.length > 0 ? 'Nueva Factura ARCA' : 'Factura ARCA (A/B/C)')
-                                      : 'Factura ARCA (sin configurar)',
-                                  disabled: !afipMeta.verified || !(Number(sale.total) > 0),
-                                },
-                                { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
-                                { value: 'REMITO', label: 'Remito' },
-                                {
-                                  value: 'MANUAL',
-                                  label: !(Number(sale.total) > 0) ? 'Factura Interna ($0)' : 'Factura Interna',
-                                  disabled: !(Number(sale.total) > 0),
-                                },
-                              ]}
-                              buttonClassName="!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
-                            />
-                          </div>
+                          {(() => {
+                            const primaryArcaDoc = afipDocs.find(
+                              (d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C',
+                            );
+                            const isAlreadyInvoiced = Boolean(primaryArcaDoc || sale.cae || sale.invoiceStatus === 'ISSUED');
+                            const isEmittingThis = Boolean(emittingSaleIds[sale.id]);
+                            if (isEmittingThis) {
+                              return (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 border border-gold/40 text-xs font-bold text-gold opacity-80 cursor-wait"
+                                >
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Facturando...
+                                </button>
+                              );
+                            }
+                            if (isAlreadyInvoiced && primaryArcaDoc) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePrintArcaRespectingPaper(sale, primaryArcaDoc, afipMeta)}
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-400 transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5" /> Ver factura
+                                </button>
+                              );
+                            }
+                            return (
+                              <div className={`inline-block w-48 text-left ${focusedSaleId === sale.id ? 'ring-2 ring-gold/60 rounded-lg' : ''}`}>
+                                <CustomSelect
+                                  value=""
+                                  placeholder="Emitir comprobante..."
+                                  onChange={(action) => handleRowAction(sale, action)}
+                                  options={[
+                                    {
+                                      value: 'AFIP',
+                                      label: !(Number(sale.total) > 0)
+                                        ? 'Factura ARCA ($0 no facturable)'
+                                        : afipMeta.verified
+                                          ? 'Factura ARCA (A/B/C)'
+                                          : 'Factura ARCA (sin configurar)',
+                                      disabled: !afipMeta.verified || !(Number(sale.total) > 0),
+                                    },
+                                    { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
+                                    { value: 'REMITO', label: 'Remito' },
+                                    {
+                                      value: 'MANUAL',
+                                      label: !(Number(sale.total) > 0) ? 'Factura Interna ($0)' : 'Factura Interna',
+                                      disabled: !(Number(sale.total) > 0),
+                                    },
+                                  ]}
+                                  buttonClassName="!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                                />
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -2402,7 +2497,7 @@ export default function BillingPage() {
                   className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-white/10 hover:bg-white/15 border border-ivory/15 text-ivory rounded-xl transition-colors disabled:opacity-50"
                 >
                   {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  Solo emitir
+                  {afipSaving ? 'Facturando...' : 'Solo emitir'}
                 </button>
                 <button
                   type="button"
@@ -2411,7 +2506,7 @@ export default function BillingPage() {
                   className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors disabled:opacity-50"
                 >
                   {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageCircle className="w-3.5 h-3.5" />}
-                  WhatsApp
+                  {afipSaving ? 'Facturando...' : 'WhatsApp'}
                 </button>
                 <button
                   type="button"
@@ -2420,7 +2515,7 @@ export default function BillingPage() {
                   className="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-extrabold bg-gold hover:bg-gold-light text-navy rounded-xl transition-colors disabled:opacity-50"
                 >
                   {afipSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
-                  Imprimir
+                  {afipSaving ? 'Facturando...' : 'Imprimir'}
                 </button>
               </div>
             </div>

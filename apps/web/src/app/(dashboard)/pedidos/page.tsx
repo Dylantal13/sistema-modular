@@ -2147,20 +2147,30 @@ export default function MonitorPedidosPage() {
                             )}
 
                             {isAdminUser && order.status !== 'CANCELLED' && (
-                              <button
-                                type="button"
-                                disabled={hasUnweighedPieces}
-                                onClick={() => setDocConfirmOrder(order)}
-                                title={
-                                  hasUnweighedPieces
-                                    ? 'Falta cargar el peso real de las piezas en Depósito antes de facturar'
-                                    : 'Confirmar y emitir Prefactura o Factura ARCA'
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                              >
-                                <FileText className="w-3.5 h-3.5 shrink-0" />
-                                <span className="hidden sm:inline">Prefactura / ARCA</span>
-                              </button>
+                              order.saleId ? (
+                                <Link
+                                  href={`/billing?saleId=${encodeURIComponent(order.saleId)}`}
+                                  title="Ir a Facturación ARCA para emitir o ver el comprobante de este pedido"
+                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
+                                >
+                                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="hidden sm:inline">Facturar en ARCA</span>
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled
+                                  title={
+                                    hasUnweighedPieces
+                                      ? 'Falta pesar las piezas en Depósito y cobrar el pedido'
+                                      : 'Primero cobrá el pedido para poder facturarlo desde Facturación ARCA'
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 border border-gold/40 text-xs font-bold text-gold opacity-40 cursor-not-allowed"
+                                >
+                                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="hidden sm:inline">Facturar en ARCA</span>
+                                </button>
+                              )
                             )}
 
                             <button

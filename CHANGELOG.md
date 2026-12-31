@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(billing,pedidos): centralizar emisión en Facturación ARCA, bloqueo anti-duplicado y flujo Facturando... -> Ver factura` (15:30) — Emisión fiscal única y segura
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** el botón en cada pedido ahora es un acceso directo **"Facturar en ARCA"** hacia `/billing?saleId=...` (deshabilitado hasta cobrar el pedido), evitando emitir comprobantes fiscales fuera del módulo de Facturación.
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - Bloqueo estricto anti-duplicado en frontend (además del `409` en backend): una venta que ya posee CAE no vuelve a ofrecer emisión de Factura ARCA.
+  - Estado explícito **`Facturando...`** (con spinner y botones bloqueados en fila y modal) mientras ARCA procesa, pasando automáticamente al botón directo **`Ver factura`** apenas se obtiene el CAE.
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pedidos): agregar Hoja de Pesables y Hoja de No Pesables de ejemplo (A4) en el desplegable de tamaño de hoja` (15:23) — Vista previa A4 de las 3 hojas sin crear pedidos
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** sumados los botones **"Hoja de Pesables (ejemplo)"** y **"Hoja de No Pesables (ejemplo)"** junto a **"Hoja de Ruta (ejemplo)"** bajo la sección *Modelos A4 de ejemplo* en el desplegable de tamaño de hoja.
 - **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
