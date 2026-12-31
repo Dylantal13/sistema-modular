@@ -1200,24 +1200,38 @@ export default function MonitorPedidosPage() {
             </div>
 
             <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-              {(routesWithPendingOrders.length > 0 || availableRoutes.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target =
-                      routesWithPendingOrders.find((r) => r.id === routeFilter) ??
-                      routesWithPendingOrders[0] ??
-                      availableRoutes[0];
-                    if (target) setLogisticsRoute(target);
-                  }}
-                  title="Hojas de Depósito"
-                  aria-label="Hojas de Depósito"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors shrink-0"
-                >
-                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-                  <span>Depósito</span>
-                </button>
-              )}
+              {(routesWithPendingOrders.length > 0 || availableRoutes.length > 0) && (() => {
+                const queuedForDepositCount = orders.filter(
+                  (o) =>
+                    Boolean(o.routeId) &&
+                    !o.depositBatchId &&
+                    o.status !== 'DELIVERED' &&
+                    o.status !== 'CANCELLED',
+                ).length;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target =
+                        routesWithPendingOrders.find((r) => r.id === routeFilter) ??
+                        routesWithPendingOrders[0] ??
+                        availableRoutes[0];
+                      if (target) setLogisticsRoute(target);
+                    }}
+                    title="Hojas de Depósito"
+                    aria-label="Hojas de Depósito"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs sm:text-sm font-extrabold shadow-sm transition-colors shrink-0"
+                  >
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                    <span>Depósito</span>
+                    {queuedForDepositCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-navy/20 text-navy text-[11px] font-black leading-none tabular-nums">
+                        {queuedForDepositCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"

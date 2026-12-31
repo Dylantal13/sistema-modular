@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
   Loader2, History, AlertTriangle, Save, CheckSquare, Square, Lock, UserCheck,
-  Upload, FileText, Trash2, Archive, Sparkles,
+  Upload, FileText, Trash2, Archive,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -1022,31 +1022,35 @@ export default function RouteLogisticsModal({
         )}
       </div>
 
-      {/* Banner Admin: pedidos nuevos en cola listos para generar una nueva Hoja de Depósito */}
+      {/* Bloque centrado Admin: pedidos en cola por ruta/zona listos para generar hoja */}
       {isAdmin && unassignedByRoute.length > 0 && (
-        <div className="px-4 sm:px-5 py-2.5 bg-gold/10 border-b border-gold/25 space-y-1.5">
-          <p className="text-[11px] font-bold text-gold flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            Pedidos nuevos en cola (no se mezclan con hojas ya generadas):
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="px-4 sm:px-5 py-3.5 bg-gold/10 border-b border-gold/25">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             {unassignedByRoute.map((grp) => (
-              <button
+              <div
                 key={grp.routeId}
-                type="button"
-                disabled={generatingRouteId === grp.routeId}
-                onClick={() => void handleGenerateBatch(grp.routeId, grp.routeName)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-50"
+                className="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-4 px-4 py-2.5 rounded-2xl bg-navy-light border border-gold/30 shadow-sm text-center sm:text-left"
               >
-                {generatingRouteId === grp.routeId ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <ClipboardList className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  Generar hoja · {grp.routeName} ({grp.pendingCount} {grp.pendingCount === 1 ? 'pedido' : 'pedidos'})
-                </span>
-              </button>
+                <div>
+                  <p className="text-base sm:text-lg font-extrabold text-ivory leading-tight tabular-nums">
+                    {grp.pendingCount} {grp.pendingCount === 1 ? 'pedido en cola' : 'pedidos en cola'}
+                  </p>
+                  <p className="text-xs font-semibold text-gold">{grp.routeName}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingRouteId === grp.routeId}
+                  onClick={() => void handleGenerateBatch(grp.routeId, grp.routeName)}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs sm:text-sm font-extrabold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  {generatingRouteId === grp.routeId ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>Generar hoja</span>
+                </button>
+              </div>
             ))}
           </div>
         </div>

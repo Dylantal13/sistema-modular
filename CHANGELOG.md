@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `style(deposito,pedidos): rediseñar bloque de pedidos en cola centrado ("Generar hoja") y dar peso visual primario al botón Depósito` (13:27) — Jerarquía visual clara en Depósito y Pedidos
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** simplificado y centrado el bloque superior de pedidos en cola por ruta (sin ícono de estrellas), destacando en grande **`X pedido(s) en cola`** + nombre de la ruta y el botón sólido **`Generar hoja`**.
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** promovido el botón **Depósito** a botón primario sólido (`bg-gold text-navy font-extrabold shadow-sm`, ancho completo en mobile) con badge numérico de pedidos en cola pendientes de hoja.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(clientes): Ver más / Ver todos en una sola lista, recordar última lista de precios y asignación masiva a clientes sin lista` (13:22) — Alta y gestión ágil de clientes
 - **API Clientes (`apps/api/src/routes/clients.routes.ts`):**
   - Ampliado el límite de `GET /api/clients` de `50` a `500` y agregado `unassignedPriceListCount` en la respuesta.
