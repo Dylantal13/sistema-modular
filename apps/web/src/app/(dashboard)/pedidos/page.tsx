@@ -13,7 +13,7 @@ import {
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
-import { MarqueeInput } from '@/components/ui/MarqueeText';
+import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
@@ -1322,7 +1322,7 @@ export default function MonitorPedidosPage() {
               </p>
             </div>
 
-            <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
+            <div className="flex items-center justify-center sm:justify-end flex-wrap gap-2 w-full sm:w-auto">
               {(routesWithPendingOrders.length > 0 || availableRoutes.length > 0) && (() => {
                 const queuedForDepositCount = orders.filter(
                   (o) =>
@@ -1512,15 +1512,15 @@ export default function MonitorPedidosPage() {
                         key={tab.id}
                         type="button"
                         onClick={() => setStoreStatusFilter(tab.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors ${
+                        className={`inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-colors min-w-0 overflow-hidden ${
                           active
                             ? 'bg-gold text-navy border-gold'
                             : 'bg-white/[0.03] border-ivory/10 text-ivory/70 hover:text-ivory hover:border-ivory/25'
                         }`}
                       >
-                        <span>{tab.label}</span>
+                        <MarqueeText text={tab.label} className="min-w-0" />
                         <span
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums ${
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0 ${
                             active ? 'bg-navy/20 text-navy' : 'bg-white/10 text-ivory/75'
                           }`}
                         >

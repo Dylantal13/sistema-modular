@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(ui,pdf): proforma PDF centrada sin cortes, pestañas Pedidos con MarqueeText, botones centrados en Pedidos/Proveedores y acceso a Listas de Precios en Clientes` (15:20) — Pulido visual mobile y PDF
+- **Proforma PDF (`apps/web/src/lib/ticket-printer.ts`):** agregado `pushCenteredWrapped` en `buildInvoicePdfBlob` para envolver y centrar automáticamente títulos/subtítulos largos al ancho real del papel (`58mm`/`80mm`/`A4`) sin cortarse, y corregido el pie de Proforma (`Documento no valido como factura` en lugar de `Comprobante Autorizado ARCA / AFIP`).
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** agregado `min-w-0 overflow-hidden` + `MarqueeText` en las 3 pestañas (`Pendientes`, `Pendientes de cobro`, `Finalizados`) para evitar desbordes y centrados los botones del header en mobile.
+- **Proveedores (`apps/web/src/app/(dashboard)/proveedores/page.tsx`):** centrados (`justify-center`) los botones de acción en mobile en cada tarjeta de proveedor.
+- **Clientes (`apps/web/src/app/(dashboard)/clientes/page.tsx`):** agregado enlace directo **"Ver listas de precios →"** debajo del aviso de clientes sin lista de precios asignada (navegando directo a Inventario → Lista de Precios).
+- **Archivos:** `apps/web/src/lib/ticket-printer.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito): vista compacta estilo hoja A4 completable en Pesables y No Pesables (impresión siempre A4)` (14:30) — Planilla A4 compacta en Depósito
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
   - Rediseñadas **Pesables** y **No Pesables** como planillas compactas centradas estilo **hoja A4 completable** (letra más chica, renglones finos con columnas `Producto / Sector`, `Solicitado` y `Peso real` / `OK` + `Cant.`, conservando `+ Sumar` pieza por pieza y `Guardar` en línea).

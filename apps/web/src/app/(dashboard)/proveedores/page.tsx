@@ -311,7 +311,7 @@ export default function ProveedoresPage() {
                     {s.notes && <p className="text-xs text-ivory/35 mt-1.5 italic">{s.notes}</p>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-ivory/10 md:pt-0 md:border-t-0 md:flex-shrink-0 md:justify-end">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap pt-2.5 border-t border-ivory/10 md:pt-0 md:border-t-0 md:flex-shrink-0 md:justify-end">
                   {s.phone && (() => {
                     const digits = s.phone.replace(/\D/g, '');
                     if (digits.length < 6) return null;

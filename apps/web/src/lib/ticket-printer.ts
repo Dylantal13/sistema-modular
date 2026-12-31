@@ -1467,15 +1467,22 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
     const chars = Math.max(12, Math.floor(usableWidth / (size * 0.6)) - 1);
     for (const part of wrapLine(text, chars)) lines.push({ text: part, font, size });
   };
+  const pushCenteredWrapped = (text: string, font: 'F1' | 'F2' = 'F1', size = fontSize) => {
+    const chars = Math.max(12, Math.floor(usableWidth / (size * 0.6)) - 1);
+    for (const part of wrapLine(text, chars)) {
+      lines.push({ text: centerLine(part, chars), font, size });
+    }
+  };
 
   push(eqSep, 'F2');
-  push(centerLine(`${meta.title} (${meta.code})`, maxChars), 'F2', fontSize + 1.5);
-  push(centerLine(`Nro: ${inv.docNumber}`, maxChars), 'F2');
+  pushCenteredWrapped(meta.title, 'F2', fontSize + 1);
+  if (meta.code) pushCenteredWrapped(`(${meta.code})`, 'F2', fontSize);
+  pushCenteredWrapped(`Nro: ${inv.docNumber}`, 'F2');
   if (inv.pendingArca) {
-    push(centerLine('[PENDIENTE DE FACTURAR EN ARCA]', maxChars), 'F2');
-    push(centerLine('COMPROBANTE PROVISORIO - SIN CAE', maxChars), 'F2');
+    pushCenteredWrapped('[PENDIENTE DE FACTURAR EN ARCA]', 'F2');
+    pushCenteredWrapped('COMPROBANTE PROVISORIO - SIN CAE', 'F2');
   } else if (inv.simulated) {
-    push(centerLine('[COMPROBANTE DE PRUEBA / SIN VALIDEZ FISCAL]', maxChars), 'F2');
+    pushCenteredWrapped('[COMPROBANTE DE PRUEBA - SIN VALIDEZ FISCAL]', 'F2');
   }
   push(eqSep, 'F2');
 
@@ -1513,15 +1520,17 @@ export function buildInvoicePdfBlob(inv: PrintableInvoiceData, settings: TicketP
   pushWrapped(`Pago: ${inv.paymentMethodLabel}`);
   push(sep);
 
-  if (inv.pendingArca) {
-    push(centerLine('PENDIENTE DE FACTURAR EN ARCA', maxChars), 'F2');
-    push(centerLine('Se enviara automaticamente al volver internet', maxChars), 'F1');
+  if (inv.invoiceType === 'PROFORMA') {
+    pushCenteredWrapped('Documento no valido como factura', 'F2');
+  } else if (inv.pendingArca) {
+    pushCenteredWrapped('PENDIENTE DE FACTURAR EN ARCA', 'F2');
+    pushCenteredWrapped('Se enviara automaticamente al volver internet', 'F1');
   } else {
     if (inv.cae) {
       pushWrapped(`CAE: ${inv.cae}`, 'F2');
       if (inv.caeExpiry) pushWrapped(`Vto. CAE: ${inv.caeExpiry}`);
     }
-    push(centerLine('Comprobante Autorizado ARCA / AFIP', maxChars), 'F2');
+    pushCenteredWrapped('Comprobante Autorizado ARCA / AFIP', 'F2');
   }
 
   const hasQr = Boolean(inv.afipQrUrl);

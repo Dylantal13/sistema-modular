@@ -277,9 +277,27 @@ export default function ClientsPage() {
         <div className="rounded-xl bg-gold/10 border border-gold/25 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <Layers className="w-4 h-4 text-gold shrink-0" />
-            <p className="text-xs font-semibold text-ivory">
-              Hay <strong className="text-gold">{unassignedPriceListCount}</strong> {unassignedPriceListCount === 1 ? 'cliente sin lista de precios' : 'clientes sin lista de precios'}. Asigná una a todos de una vez:
-            </p>
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-xs font-semibold text-ivory">
+                Hay <strong className="text-gold">{unassignedPriceListCount}</strong> {unassignedPriceListCount === 1 ? 'cliente sin lista de precios' : 'clientes sin lista de precios'}. Asigná una a todos de una vez:
+              </p>
+              <Link
+                href="/inventory?tab=price-lists"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem(
+                      'sm_inventory_nav_intent',
+                      JSON.stringify({ tab: 'price-lists', at: Date.now() }),
+                    );
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-gold hover:underline"
+              >
+                Ver listas de precios →
+              </Link>
+            </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <div className="w-48 sm:w-52">
