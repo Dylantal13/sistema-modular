@@ -560,6 +560,26 @@ export default function ProductFormModal({
                         className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
+                    {form.sellByPieceVariableWeight && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-gold mb-1">
+                          Peso aproximado por pieza (kg) *
+                        </label>
+                        <DecimalInput
+                          min={0.01}
+                          step="0.01"
+                          allowDecimals
+                          required
+                          value={form.estimatedPieceWeight}
+                          onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
+                          placeholder="Ej: 4.5 (kg promedio por horma o pieza)"
+                          className="w-full bg-navy-light border border-gold/40 focus:border-gold text-ivory placeholder-ivory/30 text-sm tabular-nums rounded-xl px-3 py-2 outline-none"
+                        />
+                        <p className="text-[10px] text-ivory/50 mt-1">
+                          Obligatorio para piezas pesables: se usa para calcular y descontar el stock en piezas cuando se vende por kg.
+                        </p>
+                      </div>
+                    )}
                     {!quickPurchaseMode && !editMode && hasExpiry && (
                       <div className="sm:col-span-2">
                         <label className="block text-[11px] font-medium text-ivory/55 mb-1">

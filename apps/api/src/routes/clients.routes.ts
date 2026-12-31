@@ -6,6 +6,7 @@ import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { normalizePhone, generateNextCustomerCodeTx, getTenantLoyaltyConfig } from '../services/loyalty.service';
+import { deductProductStockTx } from '../lib/menu-stock';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -361,6 +362,14 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
             ? it.quantity
             : null;
       const effectiveQty = prod?.sellByPieceVariableWeight && estKg ? estKg : it.quantity;
+      const estPerPiece = prod?.estimatedPieceWeight ? Number(prod.estimatedPieceWeight) : 0;
+      // Stock siempre en la unidad de inventario: para piezas pesables se descuenta en PIEZAS
+      // (piezas exactas si se pidió en pz, o kg / pesoAproxPorPieza si se pidió en kg).
+      const stockDeductionQty = prod?.sellByPieceVariableWeight
+        ? (orderedByKg
+            ? (estPerPiece > 0 ? Math.round((it.quantity / estPerPiece) * 1000) / 1000 : it.quantity)
+            : it.quantity)
+        : it.quantity;
       return {
         productId: it.productId,
         name: prod?.name ?? 'Producto',
@@ -373,6 +382,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         pieceCount: prod?.sellByPieceVariableWeight && !orderedByKg ? Math.round(it.quantity) : null,
         estimatedWeight: estKg,
         actualWeight: null as number | null,
+        stockDeductionQty,
         storageLocation: prod?.storageLocation ?? null,
       };
     });
@@ -413,9 +423,18 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
             status: 'PENDING',
             items: orderItemsJson,
             total,
+            stockDeducted: true,
             notes: parsed.notes || null,
           },
         });
+
+        // Descontar stock atómicamente al crear el pedido (en piezas para piezas pesables)
+        await deductProductStockTx(
+          tx,
+          tenantId,
+          orderItemsJson.map((it) => ({ productId: it.productId, quantity: it.stockDeductionQty })),
+          { allowNegativeForOffline: true },
+        );
 
         // Si el pedido pertenece a una ruta, crear la parada vinculada para que aparezca inmediatamente en Rutas
         if (route) {

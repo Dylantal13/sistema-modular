@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(inventario,pedidos): peso aprox. por pieza obligatorio en piezas pesables y descuento exacto de stock en piezas al crear pedidos` (02:23) — Stock consistente en piezas pesables
+- **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`):**
+  - El campo **"Peso aproximado por pieza (kg) *"** ahora aparece visible y obligatorio (frontend + backend) siempre que un producto es de tipo **Pieza (se vende por kg)**.
+- **Pedidos y Stock (`apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/menu.routes.ts`):**
+  - Al crear un pedido (`POST /clients/:id/direct-order`), el stock se descuenta automáticamente en ese momento (`stockDeducted: true`): en **piezas exactas** si se pidió por piezas (`pz`), o en **`kg / pesoAproxPorPieza`** si se pidió por kilo (`kg`), guardando `stockDeductionQty` para reponer exactamente la misma cantidad si se cancela y evitando descontar kilos como si fueran piezas al cobrar.
+- **Archivos:** `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `feat(pedidos): permitir al administrador eliminar pedidos finalizados/cancelados` (02:16) — Eliminación de pedidos finalizados desde Acciones
 - **API (`apps/api/src/routes/menu.routes.ts`):** nuevo endpoint `DELETE /api/menu/orders/:id` (solo Admin) que elimina el pedido y sus paradas vinculadas en `delivery_route_stops`.
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** nueva opción **"Eliminar pedido"** dentro del menú **Acciones** en pedidos entregados/finalizados o cancelados con diálogo de confirmación.

@@ -2317,8 +2317,17 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
 
         // Reponer stock atómicamente si el pedido ya había descontado stock (con o sin venta asociada)
         if (existing.stockDeducted) {
-          const orderItems = (existing.items as Array<{ productId: string; quantity: number }>) || [];
-          await restoreProductStockTx(tx, tenantId, orderItems);
+          const orderItems = (existing.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null }>) || [];
+          await restoreProductStockTx(
+            tx,
+            tenantId,
+            orderItems
+              .filter((it) => typeof it.productId === 'string' && it.productId.length > 0)
+              .map((it) => ({
+                productId: String(it.productId),
+                quantity: Number(it.stockDeductionQty ?? it.pieceCount ?? it.quantity ?? 0),
+              })),
+          );
         }
       }
 
@@ -2684,7 +2693,10 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
         await deductProductStockTx(
           tx,
           tenantId,
-          validItems.map((it) => ({ productId: String(it.productId), quantity: Number(it.actualWeight ?? it.quantity ?? 1) })),
+          validItems.map((it) => ({
+            productId: String(it.productId),
+            quantity: Number(it.stockDeductionQty ?? it.pieceCount ?? it.quantity ?? 1),
+          })),
           { allowNegativeForOffline: true },
         );
       }
