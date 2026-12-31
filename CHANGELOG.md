@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `style(deposito): vista compacta estilo hoja A4 completable en Pesables y No Pesables (impresión siempre A4)` (14:30) — Planilla A4 compacta en Depósito
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Rediseñadas **Pesables** y **No Pesables** como planillas compactas centradas estilo **hoja A4 completable** (letra más chica, renglones finos con columnas `Producto / Sector`, `Solicitado` y `Peso real` / `OK` + `Cant.`, conservando `+ Sumar` pieza por pieza y `Guardar` en línea).
+  - Reforzado el formato **A4** en los encabezados e impresión de Pesables, No Pesables y Hoja de Ruta (`Imprimir A4`), independiente de la configuración de tickets (`80mm`/`58mm`).
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos): usar unidad (u) en lugar de cj/pack en la Hoja de Ruta de ejemplo` (14:02) — Unidades consistentes en el modelo de ejemplo
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** corregidas las unidades de ejemplo en la Hoja de Ruta de muestra (`1 cj` y `2 pack` → `1 u` y `2 u`).
 - **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.

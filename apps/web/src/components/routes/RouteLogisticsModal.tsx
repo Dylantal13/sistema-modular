@@ -817,9 +817,10 @@ export default function RouteLogisticsModal({
   const handlePrintLoadSheet = (onlyWeighable: boolean) => {
     if (!data) return;
     const groups = onlyWeighable ? groupedWeighable : groupedNonWeighable;
+    const batchTag = selectedBatch ? `Hoja #${selectedBatch.batchNumber} — ` : '';
     const title = onlyWeighable
-      ? `Hoja de Pesables — ${routeName}`
-      : `Hoja de No Pesables — ${routeName}`;
+      ? `Hoja de Pesables — ${batchTag}${routeName}`
+      : `Hoja de No Pesables — ${batchTag}${routeName}`;
     const printedAt = new Date().toLocaleString('es-AR', {
       day: '2-digit',
       month: '2-digit',
@@ -1140,17 +1141,28 @@ export default function RouteLogisticsModal({
             </p>
           </div>
         ) : tab === 'weigh' ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-ivory/60">
-                  Cargá el peso real de cada producto pesable. Al completar todo se habilita <strong>Verificación</strong>.
-                </p>
+            <div className="max-w-[780px] mx-auto rounded-xl border border-ivory/20 bg-navy shadow-sm overflow-hidden">
+              {/* Encabezado compacto estilo hoja A4 */}
+              <div className="px-3 py-2 border-b border-ivory/15 bg-navy-light/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-ivory">
+                      Hoja de Pesables{selectedBatch ? ` · #${selectedBatch.batchNumber}` : ''}
+                    </span>
+                    <span className="text-[10px] text-ivory/55">
+                      {routeName} · {new Date().toLocaleDateString('es-AR')}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-ivory/50">
+                    Cargá el peso total o sumá pieza por pieza (+ Sumar). Formato A4.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => handlePrintLoadSheet(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
                 >
-                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
+                  <Printer className="w-3 h-3 text-gold" /> Imprimir A4
                 </button>
               </div>
 
@@ -1162,13 +1174,20 @@ export default function RouteLogisticsModal({
                 );
                 if (flatWeighables.length === 0) {
                   return (
-                    <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
-                      Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;No Pesables&rdquo;.
+                    <div className="p-5 text-center text-xs text-ivory/55">
+                      Ninguno de los pedidos de esta hoja contiene productos pesables. Pasá a &ldquo;No Pesables&rdquo;.
                     </div>
                   );
                 }
                 return (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-ivory/10">
+                    {/* Cabecera de columnas (desktop/tablet) */}
+                    <div className="hidden sm:grid sm:grid-cols-[1fr_84px_260px] gap-2 px-3 py-1.5 bg-white/[0.03] text-[10px] font-bold uppercase tracking-wider text-ivory/50">
+                      <span>Producto / Sector</span>
+                      <span className="text-right">Solicitado</span>
+                      <span className="text-right">Peso real (kg)</span>
+                    </div>
+
                     {flatWeighables.map(({ order, it }) => {
                       const rowKey = `${order.id}:${it.index}`;
                       const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
@@ -1186,35 +1205,94 @@ export default function RouteLogisticsModal({
                       return (
                         <div
                           key={rowKey}
-                          className={`rounded-xl border px-3 py-2.5 space-y-2 ${
-                            isWeighed
-                              ? 'bg-emerald-500/10 border-emerald-500/30'
-                              : 'bg-navy/50 border-ivory/15'
+                          className={`px-3 py-1.5 space-y-1 transition-colors ${
+                            isWeighed ? 'bg-emerald-500/10' : 'hover:bg-white/[0.02]'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs sm:text-sm font-bold text-ivory truncate">{it.name}</p>
-                              <p className="text-[11px] text-ivory/55">
-                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${requestedPieces} ${requestedPieces === 1 ? 'pieza' : 'piezas'}` : `${estRef} ${it.unit}`}</strong>
-                                {' · '}Sector: {it.storageLocation}
-                              </p>
-                            </div>
-                            {isWeighed && (
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 shrink-0 tabular-nums">
-                                ✓ {it.actualWeight} {it.unit}
+                          <div className="grid grid-cols-1 sm:grid-cols-[1fr_84px_260px] items-center gap-1.5 sm:gap-2">
+                            <div className="min-w-0 flex items-center justify-between sm:block gap-2">
+                              <div className="min-w-0">
+                                <span className="text-[11px] sm:text-xs font-semibold text-ivory leading-tight break-words">
+                                  {it.name}
+                                </span>
+                                <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
+                              </div>
+                              <span className="sm:hidden text-[11px] font-bold text-gold tabular-nums shrink-0">
+                                {it.sellByPieceVariableWeight ? `${requestedPieces} pz` : `${estRef} ${it.unit}`}
                               </span>
-                            )}
+                            </div>
+
+                            <div className="hidden sm:block text-right text-[11px] font-bold text-gold tabular-nums">
+                              {it.sellByPieceVariableWeight ? `${requestedPieces} pz` : `${estRef} ${it.unit}`}
+                            </div>
+
+                            <div className="flex items-center justify-end gap-1">
+                              {isWeighed && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 shrink-0 tabular-nums">
+                                  ✓ {it.actualWeight}
+                                </span>
+                              )}
+                              <DecimalInput
+                                inputMode="decimal"
+                                min="0"
+                                step="0.005"
+                                disabled={isLocked}
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setWeightDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
+                                  }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && !isLocked) {
+                                    e.preventDefault();
+                                    if (it.sellByPieceVariableWeight && requestedPieces > 1 && parts.length > 0) {
+                                      handleAddWeightPart(order, it);
+                                    } else {
+                                      void handleSaveSingleWeight(order, it);
+                                    }
+                                  }
+                                }}
+                                placeholder={parts.length > 0 ? `P${parts.length + 1} (${it.unit})` : `${it.unit}`}
+                                className="w-20 sm:w-24 bg-navy-light border border-ivory/20 focus:border-gold rounded-md px-2 py-1 text-[11px] font-mono text-ivory text-right outline-none disabled:opacity-60"
+                              />
+                              {it.sellByPieceVariableWeight && !isLocked && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddWeightPart(order, it)}
+                                  title="Sumar el peso de esta pieza al acumulado"
+                                  className="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 border border-ivory/15 text-[10px] font-bold text-ivory shrink-0"
+                                >
+                                  + Sumar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy || isLocked}
+                                onClick={() => void handleSaveSingleWeight(order, it)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gold hover:bg-gold-light text-navy text-[10px] font-extrabold disabled:opacity-45 shrink-0"
+                              >
+                                {isLocked ? (
+                                  <Lock className="w-3 h-3" />
+                                ) : isBusy ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <Save className="w-3 h-3" />
+                                )}
+                                <span>{isLocked ? 'OK' : 'Guardar'}</span>
+                              </button>
+                            </div>
                           </div>
 
                           {parts.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1 pl-0.5">
                               {parts.map((w, pIdx) => (
                                 <span
                                   key={pIdx}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gold/15 border border-gold/30 text-[11px] font-bold text-gold tabular-nums"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold tabular-nums"
                                 >
-                                  <span>P{pIdx + 1}: {w} {it.unit}</span>
+                                  <span>P{pIdx + 1}: {w}</span>
                                   {!isLocked && (
                                     <button
                                       type="button"
@@ -1222,89 +1300,28 @@ export default function RouteLogisticsModal({
                                       className="text-gold/75 hover:text-red-400"
                                       title="Quitar esta pesada"
                                     >
-                                      <X className="w-3 h-3" />
+                                      <X className="w-2.5 h-2.5" />
                                     </button>
                                   )}
                                 </span>
                               ))}
-                              <span className="text-[11px] font-extrabold text-ivory tabular-nums ml-1">
+                              <span className="text-[10px] font-extrabold text-ivory tabular-nums ml-1">
                                 = {effectiveTotal} {it.unit}
                               </span>
                             </div>
                           )}
 
-                          <div className="flex items-center gap-1.5 sm:gap-2">
-                            <DecimalInput
-                              inputMode="decimal"
-                              min="0"
-                              step="0.005"
-                              disabled={isLocked}
-                              value={draftVal}
-                              onChange={(e) =>
-                                setWeightDrafts((prev) => ({
-                                  ...prev,
-                                  [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !isLocked) {
-                                  e.preventDefault();
-                                  if (it.sellByPieceVariableWeight && requestedPieces > 1 && parts.length > 0) {
-                                    handleAddWeightPart(order, it);
-                                  } else {
-                                    void handleSaveSingleWeight(order, it);
-                                  }
-                                }
-                              }}
-                              placeholder={
-                                it.sellByPieceVariableWeight
-                                  ? parts.length > 0
-                                    ? `Peso pieza ${parts.length + 1} (${it.unit})`
-                                    : `Peso total o de a 1 pieza (${it.unit})`
-                                  : 'Peso real de balanza'
-                              }
-                              className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none disabled:opacity-60"
-                            />
-                            <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>
-                            {it.sellByPieceVariableWeight && !isLocked && (
-                              <button
-                                type="button"
-                                onClick={() => handleAddWeightPart(order, it)}
-                                title="Sumar el peso de esta pieza al acumulado"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory shrink-0"
-                              >
-                                + Sumar
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={isBusy || isLocked}
-                              onClick={() => void handleSaveSingleWeight(order, it)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-45 shrink-0"
-                            >
-                              {isLocked ? (
-                                <Lock className="w-3.5 h-3.5" />
-                              ) : isBusy ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Save className="w-3.5 h-3.5" />
-                              )}
-                              <span>{isLocked ? 'Cerrado' : 'Guardar'}</span>
-                            </button>
-                          </div>
-
                           {exceedsCap && (
                             <p className="text-[10px] text-amber-300 flex items-center gap-1">
                               <AlertTriangle className="w-3 h-3 shrink-0" />
-                              Supera la cota superior (±{it.maxWeightMarginGrams}g). Se cobrará el peso real ingresado.
+                              Supera cota (±{it.maxWeightMarginGrams}g). Se cobrará el peso real.
                             </p>
                           )}
                           {isAdmin && isWeighed && it.weighedByName && (
                             <p className="text-[10px] text-emerald-400 flex items-center gap-1">
-                              <UserCheck className="w-3 h-3 shrink-0" />
+                              <UserCheck className="w-2.5 h-2.5 shrink-0" />
                               <span>
-                                Pesado por <strong>{it.weighedByName}</strong>
-                                {it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                                {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
                               </span>
                             </p>
                           )}
@@ -1316,17 +1333,28 @@ export default function RouteLogisticsModal({
               })()}
             </div>
           ) : tab === 'full' ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-ivory/60">
-                  Marcá con el tilde cada artículo por unidad a medida que lo preparás. Al completar todo se habilita <strong>Verificación</strong>.
-                </p>
+            <div className="max-w-[780px] mx-auto rounded-xl border border-ivory/20 bg-navy shadow-sm overflow-hidden">
+              {/* Encabezado compacto estilo hoja A4 */}
+              <div className="px-3 py-2 border-b border-ivory/15 bg-navy-light/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-ivory">
+                      Hoja de No Pesables{selectedBatch ? ` · #${selectedBatch.batchNumber}` : ''}
+                    </span>
+                    <span className="text-[10px] text-ivory/55">
+                      {routeName} · {new Date().toLocaleDateString('es-AR')}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-ivory/50">
+                    Tildá cada renglón a medida que preparás los artículos. Formato A4.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => handlePrintLoadSheet(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
                 >
-                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
+                  <Printer className="w-3 h-3 text-gold" /> Imprimir A4
                 </button>
               </div>
               {(() => {
@@ -1337,13 +1365,18 @@ export default function RouteLogisticsModal({
                 );
                 if (flatNonWeighables.length === 0) {
                   return (
-                    <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
-                      Ninguno de los pedidos de esta ruta contiene productos no pesables. Pasá a &ldquo;Pesables&rdquo;.
+                    <div className="p-5 text-center text-xs text-ivory/55">
+                      Ninguno de los pedidos de esta hoja contiene productos no pesables. Pasá a &ldquo;Pesables&rdquo;.
                     </div>
                   );
                 }
                 return (
-                  <div className="space-y-1.5">
+                  <div className="divide-y divide-ivory/10">
+                    <div className="grid grid-cols-[26px_1fr_72px] gap-2 px-3 py-1.5 bg-white/[0.03] text-[10px] font-bold uppercase tracking-wider text-ivory/50">
+                      <span className="text-center">OK</span>
+                      <span>Producto / Sector</span>
+                      <span className="text-right">Cant.</span>
+                    </div>
                     {flatNonWeighables.map(({ order, it }) => {
                       const rowKey = `${order.id}:${it.index}`;
                       const checked = Boolean(it.prepared);
@@ -1352,16 +1385,16 @@ export default function RouteLogisticsModal({
                       return (
                         <label
                           key={rowKey}
-                          className={`flex flex-col gap-1 px-3 py-2.5 rounded-xl border transition-colors ${
+                          className={`block px-3 py-1.5 transition-colors ${
                             isLocked ? 'cursor-default' : 'cursor-pointer'
                           } ${
                             checked
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/70'
-                              : 'bg-navy/50 border-ivory/15 text-ivory hover:border-gold/35'
+                              ? 'bg-emerald-500/10 text-ivory/65'
+                              : 'hover:bg-white/[0.03] text-ivory'
                           } ${isBusy ? 'opacity-65' : ''}`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2.5 min-w-0 text-xs sm:text-sm">
+                          <div className="grid grid-cols-[26px_1fr_72px] items-center gap-2">
+                            <span className="flex justify-center">
                               <input
                                 type="checkbox"
                                 checked={checked}
@@ -1369,22 +1402,23 @@ export default function RouteLogisticsModal({
                                 onChange={() => {
                                   if (!isLocked) void handleToggleNonWeighable(order, it);
                                 }}
-                                className="w-4 h-4 accent-gold rounded shrink-0 disabled:opacity-60"
+                                className="w-3.5 h-3.5 accent-gold rounded shrink-0 disabled:opacity-60"
                               />
-                              <span className={`truncate font-semibold ${checked ? 'line-through' : ''}`}>{it.name}</span>
-                              <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
                             </span>
-                            <span className="text-xs font-bold tabular-nums shrink-0 text-gold">
+                            <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
+                              <span className={`font-semibold break-words ${checked ? 'line-through' : ''}`}>{it.name}</span>
+                              <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
+                              {isAdmin && checked && it.preparedByName && (
+                                <span className="ml-2 text-[10px] text-emerald-400 inline-flex items-center gap-0.5">
+                                  <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                  {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-right text-[11px] font-bold tabular-nums text-gold">
                               {it.quantity} {it.unit}
                             </span>
                           </div>
-                          {isAdmin && checked && it.preparedByName && (
-                            <span className="pl-6 text-[10px] text-emerald-400 inline-flex items-center gap-1">
-                              <UserCheck className="w-3 h-3 shrink-0" />
-                              Preparado por <strong>{it.preparedByName}</strong>
-                              {it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
-                            </span>
-                          )}
                         </label>
                       );
                     })}
