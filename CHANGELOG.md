@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(deposito): 5 pestañas en Depósito (Pesables/No Pesables planos, Verificación Admin con Solicitado+Pesado y Hoja de Ruta)` (23:06) — Nuevo flujo simplificado de Depósito
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - **Pesables** y **No Pesables** simplificados a listas planas sin agrupar por pedido ni botones de confirmación intermedios.
+  - Nueva pestaña **Verificación** (se desbloquea al completar Pesables y No Pesables), donde el Administrador revisa cada pedido viendo **Solicitado** y **Pesado** en artículos pesables (más empleado/hora) y confirma todo de una sola vez (**Confirmar Verificación**), desbloqueando la **Hoja de Ruta**.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(deposito): impedir confirmar/tildar en Hoja de Ruta artículos pesables sin peso real` (22:53) — Bloqueo de ítems "Sin pesar"
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** deshabilitado el tilde individual (`toggleItemChecked`) y el tilde completo de pedido (`toggleOrderChecked`) en la **Hoja de Ruta** cuando un producto pesable todavía no tiene cargado su peso real (`Sin pesar`).
 - **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.

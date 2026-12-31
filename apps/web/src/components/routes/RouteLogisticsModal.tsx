@@ -165,13 +165,13 @@ export default function RouteLogisticsModal({
   onClose,
   onUpdated,
 }: Props) {
-  const [tab, setTab] = useState<'weigh' | 'full' | 'route' | 'history'>(initialTab);
+  const [tab, setTab] = useState<'weigh' | 'full' | 'verify' | 'route' | 'history'>(initialTab);
   const [data, setData] = useState<LoadSheetPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [weightDrafts, setWeightDrafts] = useState<Record<string, Record<number, string>>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
   const [savingPrepKey, setSavingPrepKey] = useState<string | null>(null);
-  const [confirmingSheet, setConfirmingSheet] = useState<'WEIGHABLES' | 'NON_WEIGHABLES' | null>(null);
+  const [confirmingVerification, setConfirmingVerification] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [expandedOrderSheetId, setExpandedOrderSheetId] = useState<string | null>(null);
   const [historySubTab, setHistorySubTab] = useState<'weigh' | 'full' | 'route'>('weigh');
@@ -311,50 +311,87 @@ export default function RouteLogisticsModal({
     () => orderReadinessList.filter((r) => r.ready).length,
     [orderReadinessList],
   );
-  const allOrdersReadyForRoute =
-    orderReadinessList.length > 0 && readyOrdersForRouteCount === orderReadinessList.length;
+  const prepDoneCount = useMemo(
+    () => orderReadinessList.filter((r) => r.weighFilled && r.nonWeighFilled).length,
+    [orderReadinessList],
+  );
+  const allPrepDone =
+    orderReadinessList.length > 0 && prepDoneCount === orderReadinessList.length;
 
-  const confirmableWeighableIds = useMemo(
-    () => orderReadinessList.filter((r) => r.hasWeigh && !r.weighConfirmed && r.weighFilled).map((r) => r.order.id),
-    [orderReadinessList],
+  const verifiedOrdersCount = useMemo(
+    () =>
+      (data?.orders ?? []).filter(
+        (o) =>
+          o.weighingStatus === 'CONFIRMED' ||
+          Boolean(o.confirmedAt) ||
+          (o.items.length > 0 &&
+            o.items.every((it) => {
+              const weighOk = !it.isWeighable || (it.actualWeight != null && it.actualWeight > 0);
+              return weighOk && Boolean(checkedKeys[`${o.id}:${it.index}`]);
+            })),
+      ).length,
+    [data?.orders, checkedKeys],
   );
-  const confirmableNonWeighableIds = useMemo(
-    () => orderReadinessList.filter((r) => r.hasNonWeigh && !r.nonWeighConfirmed && r.nonWeighFilled).map((r) => r.order.id),
-    [orderReadinessList],
+  const allVerifiedReadyToConfirm =
+    (data?.orders.length ?? 0) > 0 && verifiedOrdersCount === (data?.orders.length ?? 0);
+
+  const allOrdersConfirmedInDb = useMemo(
+    () =>
+      (data?.orders.length ?? 0) > 0 &&
+      (data?.orders ?? []).every((o) => o.weighingStatus === 'CONFIRMED' || Boolean(o.confirmedAt)),
+    [data?.orders],
   );
+  const allOrdersReadyForRoute = allOrdersConfirmedInDb;
+
   const closedHistoryOrders = useMemo(
-    () => orderReadinessList.filter((r) => r.ready),
+    () => orderReadinessList.filter((r) => r.order.weighingStatus === 'CONFIRMED' || Boolean(r.order.confirmedAt)),
     [orderReadinessList],
   );
 
-  const handleConfirmSheet = async (sheetType: 'WEIGHABLES' | 'NON_WEIGHABLES') => {
-    if (!isAdmin) return;
-    const orderIds = sheetType === 'WEIGHABLES' ? confirmableWeighableIds : confirmableNonWeighableIds;
-    if (orderIds.length === 0) {
-      toast.warning(
-        sheetType === 'WEIGHABLES'
-          ? 'Primero cargá y guardá todos los pesos reales pendientes antes de confirmar la hoja.'
-          : 'Primero marcá todos los productos no pesables pendientes antes de confirmar la hoja.',
-      );
+  const handleSaveSingleWeight = async (order: LoadSheetOrder, it: LoadSheetItem) => {
+    const raw = (weightDrafts[order.id]?.[it.index] ?? '').replace(',', '.').trim();
+    const num = parseFloat(raw);
+    if (!Number.isFinite(num) || num <= 0) {
+      toast.warning('Ingresá un peso real mayor a 0');
       return;
     }
-    setConfirmingSheet(sheetType);
+    const key = `${order.id}:${it.index}`;
+    setSavingOrderId(key);
     try {
-      const res = await api.post<{ confirmedCount: number; closedCount: number }>(
-        `/routes/${routeId}/confirm-sheet`,
-        { sheetType, orderIds },
-      );
-      const label = sheetType === 'WEIGHABLES' ? 'Hoja de Pesables' : 'Hoja de No Pesables';
-      const closedTxt = res.data?.closedCount > 0
-        ? ` · ${res.data.closedCount} pedido(s) pasaron a Listo y habilitaron la Hoja de Ruta`
-        : '';
-      toast.success(`${label} confirmada y cerrada (${orderIds.length} pedido/s)${closedTxt}`);
+      await api.patch(`/routes/${routeId}/orders/${order.id}/weigh`, {
+        items: [{ index: it.index, actualWeight: num }],
+      });
+      toast.success(`Peso guardado: ${num} ${it.unit} (${it.name})`);
       await load();
       onUpdated?.();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo confirmar la hoja');
+      toast.error(err?.response?.data?.error ?? 'No se pudo guardar el peso');
     } finally {
-      setConfirmingSheet(null);
+      setSavingOrderId(null);
+    }
+  };
+
+  const handleConfirmVerification = async () => {
+    if (!isAdmin) return;
+    if (!allPrepDone) {
+      toast.warning('Primero completá todos los productos en Pesables y No Pesables.');
+      return;
+    }
+    if (!allVerifiedReadyToConfirm) {
+      toast.warning('Primero marcá como controlados todos los pedidos en Verificación.');
+      return;
+    }
+    setConfirmingVerification(true);
+    try {
+      await api.post(`/routes/${routeId}/confirm-load`, {});
+      toast.success('Verificación confirmada · Hoja de Ruta desbloqueada');
+      await load();
+      onUpdated?.();
+      setTab('route');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo confirmar la verificación');
+    } finally {
+      setConfirmingVerification(false);
     }
   };
 
@@ -665,28 +702,32 @@ export default function RouteLogisticsModal({
           </button>
         </div>
 
-        {/* Tabs en 1 sola fila pareja (responsive en mobile) */}
-        <div className="px-2 sm:px-5 border-b border-ivory/10 grid grid-cols-4 bg-navy/40">
+        {/* Tabs en 1 sola fila pareja (5 pasos: Pesables -> No Pesables -> Verificación -> Hoja de Ruta -> Historial) */}
+        <div className="px-1.5 sm:px-4 border-b border-ivory/10 grid grid-cols-5 bg-navy/40">
           {([
-            { id: 'weigh' as const, label: 'Pesables', fullLabel: 'Pesables', icon: Scale },
-            { id: 'full' as const, label: 'No Pes.', fullLabel: 'No Pesables', icon: Package },
-            { id: 'route' as const, label: 'Ruta', fullLabel: 'Hoja de Ruta', icon: ClipboardList },
-            { id: 'history' as const, label: 'Historial', fullLabel: 'Historial', icon: History },
+            { id: 'weigh' as const,   label: 'Pesables',  fullLabel: 'Pesables',     icon: Scale },
+            { id: 'full' as const,    label: 'No Pes.',   fullLabel: 'No Pesables',  icon: Package },
+            { id: 'verify' as const,  label: 'Verif.',    fullLabel: 'Verificación', icon: CheckSquare },
+            { id: 'route' as const,   label: 'Ruta',      fullLabel: 'Hoja de Ruta', icon: ClipboardList },
+            { id: 'history' as const, label: 'Hist.',     fullLabel: 'Historial',    icon: History },
           ]).map((t) => {
+            const isVerifyTab = t.id === 'verify';
             const isRouteTab = t.id === 'route';
             const isHistoryTab = t.id === 'history';
+            const verifyLocked = isVerifyTab && data && data.orders.length > 0 && !allPrepDone;
             const routeLocked = isRouteTab && data && data.orders.length > 0 && !allOrdersReadyForRoute;
-            const Icon = routeLocked ? Lock : t.icon;
+            const locked = verifyLocked || routeLocked;
+            const Icon = locked ? Lock : t.icon;
             const active = tab === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-2.5 text-[11px] sm:text-xs font-semibold border-b-2 transition-colors whitespace-nowrap min-w-0 ${
+                className={`inline-flex items-center justify-center gap-1 px-1 sm:px-2 py-2.5 text-[10px] sm:text-xs font-semibold border-b-2 transition-colors whitespace-nowrap min-w-0 ${
                   active
                     ? 'border-gold text-gold'
-                    : routeLocked
+                    : locked
                       ? 'border-transparent text-ivory/40 hover:text-ivory/70'
                       : 'border-transparent text-ivory/55 hover:text-ivory'
                 }`}
@@ -694,19 +735,26 @@ export default function RouteLogisticsModal({
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="sm:hidden truncate">{t.label}</span>
                 <span className="hidden sm:inline truncate">{t.fullLabel}</span>
-                {isRouteTab && data && data.orders.length > 0 && (
+                {isVerifyTab && data && data.orders.length > 0 && (
                   <span
-                    className={`hidden sm:inline px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums shrink-0 ${
-                      allOrdersReadyForRoute
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : 'bg-amber-500/15 text-amber-400'
+                    className={`hidden md:inline px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                      allPrepDone ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
                     }`}
                   >
-                    {readyOrdersForRouteCount}/{data.orders.length}
+                    {prepDoneCount}/{data.orders.length}
+                  </span>
+                )}
+                {isRouteTab && data && data.orders.length > 0 && (
+                  <span
+                    className={`hidden md:inline px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                      allOrdersReadyForRoute ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'
+                    }`}
+                  >
+                    {verifiedOrdersCount}/{data.orders.length}
                   </span>
                 )}
                 {isHistoryTab && closedHistoryOrders.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums bg-emerald-500/15 text-emerald-400 shrink-0">
+                  <span className="hidden sm:inline px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums bg-emerald-500/15 text-emerald-400 shrink-0">
                     {closedHistoryOrders.length}
                   </span>
                 )}
@@ -730,265 +778,396 @@ export default function RouteLogisticsModal({
               </p>
             </div>
           ) : tab === 'weigh' ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ivory/60">
-                  Cargá el peso real de cada producto pesable. Solo el Administrador puede confirmar y cerrar la hoja.
+                  Cargá el peso real de cada producto pesable. Al completar todo se habilita <strong>Verificación</strong>.
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handlePrintLoadSheet(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
-                  >
-                    <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
-                  </button>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      disabled={confirmingSheet === 'WEIGHABLES' || confirmableWeighableIds.length === 0}
-                      onClick={() => void handleConfirmSheet('WEIGHABLES')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-40 transition-colors"
-                    >
-                      {confirmingSheet === 'WEIGHABLES' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      Confirmar Hoja de Pesables{confirmableWeighableIds.length > 0 ? ` (${confirmableWeighableIds.length})` : ''}
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => handlePrintLoadSheet(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
+                </button>
               </div>
 
-              {data.orders.map((order) => {
-                const weighableItems = order.items.filter((i) => i.isWeighable);
-                if (weighableItems.length === 0) return null;
-                const sheetLocked = Boolean(order.weighablesConfirmedAt || order.weighingStatus === 'CONFIRMED');
+              {(() => {
+                const flatWeighables = data.orders.flatMap((order) =>
+                  order.items
+                    .filter((i) => i.isWeighable)
+                    .map((it) => ({ order, it })),
+                );
+                if (flatWeighables.length === 0) {
+                  return (
+                    <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
+                      Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;No Pesables&rdquo;.
+                    </div>
+                  );
+                }
                 return (
-                  <div key={order.id} className={`rounded-xl border p-3 sm:p-3.5 space-y-2.5 ${sheetLocked ? 'border-emerald-500/35 bg-emerald-500/10' : 'border-ivory/15 bg-navy/50'}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center flex-wrap gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-gold">#{String(order.orderNumber).padStart(3, '0')}</span>
-                        <span className="text-sm font-bold text-ivory truncate">{order.customerName || 'Cliente'}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            sheetLocked
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : order.weighingStatus === 'WEIGHED'
-                                ? 'bg-sky-500/20 text-sky-300'
-                                : 'bg-amber-500/20 text-amber-300'
+                  <div className="space-y-2">
+                    {flatWeighables.map(({ order, it }) => {
+                      const rowKey = `${order.id}:${it.index}`;
+                      const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
+                      const parsed = parseFloat(draftVal.replace(',', '.'));
+                      const maxMarginKg = it.maxWeightMarginGrams && it.maxWeightMarginGrams > 0 ? it.maxWeightMarginGrams / 1000 : null;
+                      const estRef = it.estimatedWeight ?? it.quantity;
+                      const exceedsCap = Boolean(maxMarginKg && Number.isFinite(parsed) && parsed > estRef + maxMarginKg);
+                      const isLocked = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
+                      const isWeighed = it.actualWeight != null && it.actualWeight > 0;
+                      const isBusy = savingOrderId === rowKey;
+                      return (
+                        <div
+                          key={rowKey}
+                          className={`rounded-xl border px-3 py-2.5 space-y-2 ${
+                            isWeighed
+                              ? 'bg-emerald-500/10 border-emerald-500/30'
+                              : 'bg-navy/50 border-ivory/15'
                           }`}
                         >
-                          {sheetLocked
-                            ? `Hoja confirmada${order.weighablesConfirmedBy ? ` · ${order.weighablesConfirmedBy}` : ''}`
-                            : order.weighingStatus === 'WEIGHED'
-                              ? `Pesado${order.weighedByName ? ` (${order.weighedByName})` : ''} · Falta confirmar Admin`
-                              : 'Falta pesar'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      {weighableItems.map((it) => {
-                        const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
-                        const parsed = parseFloat(draftVal.replace(',', '.'));
-                        const liveSub = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * it.unitPrice) : it.subtotal;
-                        const maxMarginKg = it.maxWeightMarginGrams && it.maxWeightMarginGrams > 0 ? it.maxWeightMarginGrams / 1000 : null;
-                        const estRef = it.estimatedWeight ?? it.quantity;
-                        const exceedsCap = Boolean(maxMarginKg && Number.isFinite(parsed) && parsed > estRef + maxMarginKg);
-                        return (
-                          <div key={it.index} className="rounded-lg bg-navy-light/60 border border-ivory/10 p-2.5 space-y-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
-                                <p className="text-[10px] text-ivory/50">
-                                  {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pieza/s · ` : ''}
-                                  Solic.: {estRef} {it.unit} · {it.storageLocation}
-                                </p>
-                              </div>
-                              <div className="text-right shrink-0 tabular-nums">
-                                <p className="text-xs font-extrabold text-gold">{fmtARS(liveSub)}</p>
-                                <p className="text-[10px] text-ivory/45">{fmtARS(it.unitPrice)}/{it.unit}</p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <DecimalInput
-                                inputMode="decimal"
-                                min="0"
-                                step="0.005"
-                                disabled={sheetLocked}
-                                value={draftVal}
-                                onChange={(e) =>
-                                  setWeightDrafts((prev) => ({
-                                    ...prev,
-                                    [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
-                                  }))
-                                }
-                                placeholder="Peso real de balanza"
-                                className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none disabled:opacity-60"
-                              />
-                              <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>
-                            </div>
-                            {exceedsCap && (
-                              <p className="text-[10px] text-amber-300 flex items-center gap-1">
-                                <AlertTriangle className="w-3 h-3 shrink-0" />
-                                Supera la cota superior (+{it.maxWeightMarginGrams}g). Se cobrará el peso real ingresado.
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs sm:text-sm font-bold text-ivory truncate">{it.name}</p>
+                              <p className="text-[11px] text-ivory/55">
+                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}</strong>
+                                {' · '}Sector: {it.storageLocation}
                               </p>
-                            )}
-                            {isAdmin && it.actualWeight != null && it.weighedByName && (
-                              <p className="text-[10px] text-emerald-400 flex items-center gap-1">
-                                <UserCheck className="w-3 h-3 shrink-0" />
-                                <span>
-                                  Pesado por <strong>{it.weighedByName}</strong>
-                                  {it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
-                                </span>
-                              </p>
+                            </div>
+                            {isWeighed && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 shrink-0 tabular-nums">
+                                ✓ {it.actualWeight} {it.unit}
+                              </span>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => handlePrintSingleBoxLabel(order)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-bold"
-                        title="Imprimir etiqueta de bandeja/caja (Cliente + Ruta + Ticket)"
-                      >
-                        <Tag className="w-3.5 h-3.5 shrink-0" /> Etiqueta
-                      </button>
-                      <button
-                        type="button"
-                        disabled={savingOrderId === order.id || sheetLocked}
-                        onClick={() => handleSaveWeights(order)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-bold disabled:opacity-45"
-                      >
-                        {sheetLocked ? (
-                          <>
-                            <Lock className="w-3.5 h-3.5 shrink-0" /> Cerrado
-                          </>
-                        ) : savingOrderId === order.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <>
-                            <Save className="w-3.5 h-3.5 shrink-0" /> Guardar pesos
-                          </>
-                        )}
-                      </button>
-                    </div>
+                          <div className="flex items-center gap-2">
+                            <DecimalInput
+                              inputMode="decimal"
+                              min="0"
+                              step="0.005"
+                              disabled={isLocked}
+                              value={draftVal}
+                              onChange={(e) =>
+                                setWeightDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
+                                }))
+                              }
+                              placeholder="Peso real de balanza"
+                              className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none disabled:opacity-60"
+                            />
+                            <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>
+                            <button
+                              type="button"
+                              disabled={isBusy || isLocked}
+                              onClick={() => void handleSaveSingleWeight(order, it)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-45 shrink-0"
+                            >
+                              {isLocked ? (
+                                <Lock className="w-3.5 h-3.5" />
+                              ) : isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Save className="w-3.5 h-3.5" />
+                              )}
+                              <span>{isLocked ? 'Cerrado' : 'Guardar'}</span>
+                            </button>
+                          </div>
+
+                          {exceedsCap && (
+                            <p className="text-[10px] text-amber-300 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 shrink-0" />
+                              Supera la cota superior (±{it.maxWeightMarginGrams}g). Se cobrará el peso real ingresado.
+                            </p>
+                          )}
+                          {isAdmin && isWeighed && it.weighedByName && (
+                            <p className="text-[10px] text-emerald-400 flex items-center gap-1">
+                              <UserCheck className="w-3 h-3 shrink-0" />
+                              <span>
+                                Pesado por <strong>{it.weighedByName}</strong>
+                                {it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 );
-              })}
-
-              {data.weighableSummary.length === 0 && (
-                <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
-                  Ninguno de los pedidos de esta ruta contiene productos pesables. Pasá a &ldquo;Hoja de No Pesables&rdquo;.
-                </div>
-              )}
+              })()}
             </div>
           ) : tab === 'full' ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ivory/60">
-                  Marcá con el tilde cada artículo por unidad a medida que lo preparás. Solo el Administrador puede confirmar y cerrar la hoja.
+                  Marcá con el tilde cada artículo por unidad a medida que lo preparás. Al completar todo se habilita <strong>Verificación</strong>.
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handlePrintLoadSheet(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                >
+                  <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
+                </button>
+              </div>
+              {(() => {
+                const flatNonWeighables = data.orders.flatMap((order) =>
+                  order.items
+                    .filter((i) => !i.isWeighable)
+                    .map((it) => ({ order, it })),
+                );
+                if (flatNonWeighables.length === 0) {
+                  return (
+                    <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
+                      Ninguno de los pedidos de esta ruta contiene productos no pesables. Pasá a &ldquo;Pesables&rdquo;.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-1.5">
+                    {flatNonWeighables.map(({ order, it }) => {
+                      const rowKey = `${order.id}:${it.index}`;
+                      const checked = Boolean(it.prepared);
+                      const isBusy = savingPrepKey === rowKey;
+                      const isLocked = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
+                      return (
+                        <label
+                          key={rowKey}
+                          className={`flex flex-col gap-1 px-3 py-2.5 rounded-xl border transition-colors ${
+                            isLocked ? 'cursor-default' : 'cursor-pointer'
+                          } ${
+                            checked
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/70'
+                              : 'bg-navy/50 border-ivory/15 text-ivory hover:border-gold/35'
+                          } ${isBusy ? 'opacity-65' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2.5 min-w-0 text-xs sm:text-sm">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={isBusy || isLocked}
+                                onChange={() => {
+                                  if (!isLocked) void handleToggleNonWeighable(order, it);
+                                }}
+                                className="w-4 h-4 accent-gold rounded shrink-0 disabled:opacity-60"
+                              />
+                              <span className={`truncate font-semibold ${checked ? 'line-through' : ''}`}>{it.name}</span>
+                              <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
+                            </span>
+                            <span className="text-xs font-bold tabular-nums shrink-0 text-gold">
+                              {it.quantity} {it.unit}
+                            </span>
+                          </div>
+                          {isAdmin && checked && it.preparedByName && (
+                            <span className="pl-6 text-[10px] text-emerald-400 inline-flex items-center gap-1">
+                              <UserCheck className="w-3 h-3 shrink-0" />
+                              Preparado por <strong>{it.preparedByName}</strong>
+                              {it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          ) : tab === 'verify' ? (
+            !allPrepDone && !isAdmin ? (
+              <div className="py-10 px-4 max-w-lg mx-auto text-center space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto">
+                  <Lock className="w-5 h-5 text-amber-400" />
+                </div>
+                <h3 className="text-sm sm:text-base font-bold text-ivory">
+                  Verificación bloqueada hasta completar Pesables y No Pesables
+                </h3>
+                <p className="text-xs text-ivory/65">
+                  Faltan completar productos en Pesables o No Pesables ({prepDoneCount} de {data.orders.length} pedidos listos para verificar).
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => handlePrintLoadSheet(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory"
+                    onClick={() => setTab('weigh')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold"
                   >
-                    <Printer className="w-3.5 h-3.5 text-gold" /> Imprimir PDF
+                    <Scale className="w-3.5 h-3.5" /> Ir a Pesables
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('full')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory"
+                  >
+                    <Package className="w-3.5 h-3.5 text-gold" /> Ir a No Pesables
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {!allPrepDone && isAdmin && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-ivory/80 flex items-center gap-2">
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>
+                      Todavía faltan completar ítems en Pesables o No Pesables ({prepDoneCount}/{data.orders.length} pedidos listos).
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ivory/10">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 tabular-nums">
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${allVerifiedReadyToConfirm ? 'text-emerald-500' : 'text-ivory/40'}`} />
+                    {verifiedOrdersCount} de {data.orders.length} pedidos verificados
+                  </span>
                   {isAdmin && (
                     <button
                       type="button"
-                      disabled={confirmingSheet === 'NON_WEIGHABLES' || confirmableNonWeighableIds.length === 0}
-                      onClick={() => void handleConfirmSheet('NON_WEIGHABLES')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-40 transition-colors"
+                      disabled={confirmingVerification || !allPrepDone || !allVerifiedReadyToConfirm || allOrdersConfirmedInDb}
+                      onClick={() => void handleConfirmVerification()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-40 transition-colors"
                     >
-                      {confirmingSheet === 'NON_WEIGHABLES' ? (
+                      {confirmingVerification ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <CheckCircle2 className="w-3.5 h-3.5" />
                       )}
-                      Confirmar Hoja de No Pesables{confirmableNonWeighableIds.length > 0 ? ` (${confirmableNonWeighableIds.length})` : ''}
+                      {allOrdersConfirmedInDb ? 'Verificación confirmada' : 'Confirmar Verificación y habilitar Hoja de Ruta'}
                     </button>
                   )}
                 </div>
-              </div>
-              {groupedNonWeighable.length === 0 ? (
-                <div className="p-6 rounded-xl border border-ivory/10 bg-navy/40 text-center text-xs text-ivory/55">
-                  Ninguno de los pedidos de esta ruta contiene productos no pesables. Pasá a &ldquo;Hoja de Pesables&rdquo;.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
+
+                <div className="space-y-3">
                   {data.orders.map((order) => {
-                    const nonWeighItems = order.items.filter((i) => !i.isWeighable);
-                    if (nonWeighItems.length === 0) return null;
-                    const preparedCount = nonWeighItems.filter((it) => Boolean(it.prepared)).length;
-                    const sheetLocked = Boolean(order.nonWeighablesConfirmedAt || order.weighingStatus === 'CONFIRMED');
+                    const isConfirmedDb = order.weighingStatus === 'CONFIRMED' || Boolean(order.confirmedAt);
+                    const orderChecked =
+                      isConfirmedDb ||
+                      (order.items.length > 0 &&
+                        order.items.every((it) => {
+                          const weighOk = !it.isWeighable || (it.actualWeight != null && it.actualWeight > 0);
+                          return weighOk && Boolean(checkedKeys[`${order.id}:${it.index}`]);
+                        }));
                     return (
-                      <div key={order.id} className={`rounded-xl border p-3 space-y-1.5 ${sheetLocked ? 'border-emerald-500/35 bg-emerald-500/10' : 'border-ivory/15 bg-navy/50'}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center flex-wrap gap-1.5">
-                            <p className="text-xs font-bold text-ivory">
-                              <span className="text-gold">Pedido #{String(order.orderNumber).padStart(3, '0')}</span>
-                              <span className="ml-2">{order.customerName || 'Cliente'}</span>
-                            </p>
-                            {sheetLocked && (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                                Hoja confirmada{order.nonWeighablesConfirmedBy ? ` · ${order.nonWeighablesConfirmedBy}` : ''}
-                              </span>
-                            )}
-                          </div>
-                          <span className={`text-[10px] font-bold tabular-nums ${preparedCount === nonWeighItems.length ? 'text-emerald-400' : 'text-ivory/50'}`}>
-                            {preparedCount}/{nonWeighItems.length} listos
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {nonWeighItems.map((it) => {
-                            const checked = Boolean(it.prepared);
-                            const isBusy = savingPrepKey === `${order.id}:${it.index}`;
-                            return (
-                              <label
-                                key={it.index}
-                                className={`flex flex-col gap-1 px-2.5 py-2 rounded-lg border transition-colors ${
-                                  sheetLocked ? 'cursor-default' : 'cursor-pointer'
-                                } ${
-                                  checked
-                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/70'
-                                    : 'bg-navy-light/50 border-ivory/10 text-ivory hover:border-gold/35'
-                                } ${isBusy ? 'opacity-65' : ''}`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-2.5 min-w-0 text-xs">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={isBusy || sheetLocked}
-                                      onChange={() => {
-                                        if (!sheetLocked) void handleToggleNonWeighable(order, it);
-                                      }}
-                                      className="w-4 h-4 accent-gold rounded shrink-0 disabled:opacity-60"
-                                    />
-                                    <span className={`truncate font-medium ${checked ? 'line-through' : ''}`}>{it.name}</span>
-                                    <span className="text-[10px] text-ivory/45 shrink-0">[{it.storageLocation}]</span>
-                                  </span>
-                                  <span className="text-xs font-bold tabular-nums shrink-0">
-                                    {it.quantity} {it.unit}
-                                  </span>
-                                </div>
-                                {isAdmin && checked && it.preparedByName && (
-                                  <span className="pl-6 text-[10px] text-emerald-400 inline-flex items-center gap-1">
-                                    <UserCheck className="w-3 h-3 shrink-0" />
-                                    Preparado por <strong>{it.preparedByName}</strong>
-                                    {it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                      <div
+                        key={order.id}
+                        className={`rounded-2xl border overflow-hidden transition-colors ${
+                          orderChecked
+                            ? 'border-emerald-500/45 bg-emerald-500/10'
+                            : 'border-ivory/20 bg-navy-light'
+                        }`}
+                      >
+                        <div className="px-4 py-3 bg-navy/40 border-b border-ivory/10 flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              disabled={isConfirmedDb}
+                              onClick={() => toggleOrderChecked(order)}
+                              title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido verificado'}
+                              className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0 disabled:opacity-60"
+                            >
+                              {orderChecked ? (
+                                <CheckSquare className="w-5 h-5 text-emerald-500" />
+                              ) : (
+                                <Square className="w-5 h-5 text-ivory/45" />
+                              )}
+                            </button>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-extrabold text-gold uppercase">
+                                  Pedido #{String(order.orderNumber).padStart(3, '0')}
+                                </span>
+                                {orderChecked && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
+                                    Verificado
                                   </span>
                                 )}
-                              </label>
+                              </div>
+                              <p className="text-sm font-extrabold text-ivory break-words">{order.customerName || 'Cliente'}</p>
+                            </div>
+                          </div>
+                          <p className="text-base font-extrabold text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</p>
+                        </div>
+
+                        <div className="p-3.5 space-y-2">
+                          {order.items.map((it) => {
+                            const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
+                            const itemDone = isConfirmedDb || (!needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]));
+                            const estRef = it.estimatedWeight ?? it.quantity;
+                            return (
+                              <button
+                                key={it.index}
+                                type="button"
+                                disabled={needsWeigh || isConfirmedDb}
+                                onClick={() => toggleItemChecked(order, it)}
+                                title={needsWeigh ? 'Primero cargá el peso real en Pesables' : undefined}
+                                className={`w-full text-left flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
+                                  needsWeigh
+                                    ? 'bg-navy/25 border-ivory/10 text-ivory/55 cursor-not-allowed opacity-75'
+                                    : itemDone
+                                      ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/70'
+                                      : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
+                                }`}
+                              >
+                                <span className="inline-flex items-start gap-2.5 min-w-0">
+                                  {itemDone ? (
+                                    <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-ivory/40 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="flex flex-col gap-1 min-w-0">
+                                    <span className="text-xs sm:text-sm font-semibold break-words">
+                                      {it.name}
+                                    </span>
+                                    <span className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                      {it.isWeighable ? (
+                                        <>
+                                          <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-ivory/75 font-semibold tabular-nums">
+                                            Solicitado: {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}
+                                          </span>
+                                          {it.actualWeight != null && it.actualWeight > 0 ? (
+                                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold tabular-nums">
+                                              Pesado: {it.actualWeight} {it.unit}
+                                            </span>
+                                          ) : (
+                                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold">
+                                              Sin pesar
+                                            </span>
+                                          )}
+                                          {isAdmin && it.weighedByName && (
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400">
+                                              <UserCheck className="w-3 h-3 shrink-0" />
+                                              {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                                            </span>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-ivory/75 font-semibold tabular-nums">
+                                            Cantidad: {it.quantity} {it.unit}
+                                          </span>
+                                          {it.prepared ? (
+                                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold">
+                                              Preparado
+                                            </span>
+                                          ) : (
+                                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold">
+                                              Sin preparar
+                                            </span>
+                                          )}
+                                          {isAdmin && it.prepared && it.preparedByName && (
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400">
+                                              <UserCheck className="w-3 h-3 shrink-0" />
+                                              {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                            </span>
+                                          )}
+                                        </>
+                                      )}
+                                    </span>
+                                  </span>
+                                </span>
+                                <span className="text-xs sm:text-sm tabular-nums font-extrabold text-ivory shrink-0">
+                                  {fmtARS(it.subtotal)}
+                                </span>
+                              </button>
                             );
                           })}
                         </div>
@@ -996,8 +1175,8 @@ export default function RouteLogisticsModal({
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </div>
+            )
           ) : tab === 'history' ? (
             <div className="space-y-3">
               <p className="text-xs text-ivory/60">
