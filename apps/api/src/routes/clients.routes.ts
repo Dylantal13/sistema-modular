@@ -386,10 +386,8 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
 
     if (parsed.mode === 'ORDER') {
       const createdOrder = await prisma.$transaction(async (tx) => {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
         const lastOrder = await tx.menuOrder.findFirst({
-          where: { tenantId, createdAt: { gte: startOfDay } },
+          where: { tenantId },
           orderBy: { orderNumber: 'desc' },
           select: { orderNumber: true },
         });

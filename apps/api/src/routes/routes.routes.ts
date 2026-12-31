@@ -1241,10 +1241,8 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
     const total = orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0);
 
     const { order, updatedStop } = await prisma.$transaction(async (tx) => {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
       const lastOrder = await tx.menuOrder.findFirst({
-        where: { tenantId, createdAt: { gte: startOfDay } },
+        where: { tenantId },
         orderBy: { orderNumber: 'desc' },
         select: { orderNumber: true },
       });

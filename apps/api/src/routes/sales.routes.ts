@@ -195,10 +195,8 @@ router.post('/pending-order', async (req: Request, res: Response) => {
         })
       : null;
 
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
     const lastOrder = await prisma.menuOrder.findFirst({
-      where: { tenantId, createdAt: { gte: startOfDay } },
+      where: { tenantId },
       orderBy: { orderNumber: 'desc' },
       select: { orderNumber: true },
     });
@@ -472,18 +470,15 @@ router.post('/', async (req: Request, res: Response) => {
       let turnStatus: string | null = null;
       const shouldSendToOrders = Boolean(body.sendToOrders && !body.tableSessionId);
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
       if (shouldSendToOrders) {
         const [lastOrder, lastTurn] = await Promise.all([
           tx.menuOrder.findFirst({
-            where: { tenantId, createdAt: { gte: today } },
+            where: { tenantId },
             orderBy: { orderNumber: 'desc' },
             select: { orderNumber: true },
           }),
           tx.sale.findFirst({
-            where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
+            where: { tenantId, turnNumber: { not: null } },
             orderBy: { turnNumber: 'desc' },
             select: { turnNumber: true },
           }),
@@ -497,6 +492,8 @@ router.post('/', async (req: Request, res: Response) => {
           select: { posTurnEnabled: true },
         });
         if (body.assignTurn === true || tenantCfg?.posTurnEnabled) {
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
           const lastTurn = await tx.sale.findFirst({
             where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
             orderBy: { turnNumber: 'desc' },

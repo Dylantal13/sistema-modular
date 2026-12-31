@@ -826,16 +826,14 @@ router.post('/public/:slug/orders', publicOrderLimiter, async (req: Request, res
         itemsToDeduct,
       );
 
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
       const [lastOrder, lastTurn] = await Promise.all([
         tx.menuOrder.findFirst({
-          where: { tenantId: tenant.id, createdAt: { gte: todayStart } },
+          where: { tenantId: tenant.id },
           orderBy: { orderNumber: 'desc' },
           select: { orderNumber: true },
         }),
         tx.sale.findFirst({
-          where: { tenantId: tenant.id, createdAt: { gte: todayStart }, turnNumber: { not: null } },
+          where: { tenantId: tenant.id, turnNumber: { not: null } },
           orderBy: { turnNumber: 'desc' },
           select: { turnNumber: true },
         }),
@@ -2844,10 +2842,8 @@ router.post('/webhooks/delivery/:provider', async (req: Request, res: Response) 
     });
     if (!tenant) { res.status(404).json({ error: 'Comercio no encontrado' }); return; }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const lastOrder = await prisma.menuOrder.findFirst({
-      where: { tenantId: tenant.id, createdAt: { gte: today } },
+      where: { tenantId: tenant.id },
       orderBy: { orderNumber: 'desc' },
       select: { orderNumber: true },
     });
