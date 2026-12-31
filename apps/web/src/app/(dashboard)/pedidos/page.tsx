@@ -1155,6 +1155,91 @@ export default function MonitorPedidosPage() {
     </div>
   );
 
+  const handlePreviewSampleWeighablesSheet = () => {
+    setPaperMenuOpen(false);
+    const store = (tenant?.name ?? 'Mi Comercio').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    const rows = [
+      { name: 'Cremoso Tradicional Paulina', qty: '3 pz', actual: '12.55 kg' },
+      { name: 'Barra Tybo La Paulina', qty: '1 pz', actual: '_________' },
+      { name: 'Jamón Cocido Natural', qty: '2 pz', actual: '7.60 kg' },
+      { name: 'Queso Sardo Estacionado', qty: '3 pz', actual: '_________' },
+      { name: 'Mortadela Bocha', qty: '2 pz', actual: '6.40 kg' },
+      { name: 'Salame Milán', qty: '2 pz', actual: '_________' },
+    ].map((r) => `<tr>
+      <td><strong>${r.name}</strong> <small>(por pieza)</small></td>
+      <td class="num"><strong>${r.qty}</strong></td>
+      <td class="num">${r.actual.includes('_') ? `<span style="color:#888">${r.actual}</span>` : `<strong>${r.actual}</strong>`}</td>
+    </tr>`).join('');
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) { toast.error('Permití ventanas emergentes para ver la vista previa'); return; }
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Hoja de Pesables de Ejemplo — ${store}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:0;padding:16px;}
+      h1{font-size:18px;margin:0 0 4px;} h2{font-size:13px;margin:12px 0 6px;border-bottom:1.5px solid #222;padding-bottom:3px;}
+      .meta{color:#444;font-size:11px;margin-bottom:12px;}
+      table{width:100%;border-collapse:collapse;margin-bottom:12px;}
+      th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;}
+      th{background:#f3f4f6;font-size:11px;text-transform:uppercase;}
+      .num{text-align:right;font-variant-numeric:tabular-nums;}
+      .sample-bar{background:#fef3c7;border:1px solid #f59e0b;padding:6px 10px;margin-bottom:12px;font-size:11px;font-weight:700;color:#92400e;border-radius:6px;}
+      @media print{@page{size:A4 portrait;margin:0;}body{padding:12mm;}.sample-bar{display:none;}}
+    </style></head><body>
+      <div class="sample-bar">MODELO DE EJEMPLO (A4) — Así se imprime una Hoja de Pesables para depósito.</div>
+      <h1>Hoja de Pesables — Hoja #1 — Oberá Nelson (Ejemplo)</h1>
+      <div class="meta">${store} · Impreso: <strong>${printedAt}</strong> · Pedidos: 4</div>
+      <h2>Sector: Cámara</h2>
+      <table><thead><tr><th>Producto</th><th class="num">Solicitado</th><th class="num">Peso Real (kg)</th></tr></thead><tbody>${rows}</tbody></table>
+      <script>window.onload=function(){window.print();};</script>
+    </body></html>`);
+    win.document.close();
+  };
+
+  const handlePreviewSampleNonWeighablesSheet = () => {
+    setPaperMenuOpen(false);
+    const store = (tenant?.name ?? 'Mi Comercio').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    const makeTable = (sector: string, items: Array<{ name: string; qty: string; orders: string }>) =>
+      `<h2>Sector: ${sector}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Pedidos</th></tr></thead><tbody>${items.map((r) => `<tr>
+        <td style="text-align:center;font-size:14px">☐</td>
+        <td><strong>${r.name}</strong></td>
+        <td class="num"><strong>${r.qty}</strong></td>
+        <td class="num">${r.orders}</td>
+      </tr>`).join('')}</tbody></table>`;
+    const body =
+      makeTable('Cámara', [
+        { name: 'Manteca 200g x Caja (12 u)', qty: '1 u', orders: '1 pedido' },
+        { name: 'Yogur Bebible 1L (pack x6)', qty: '2 u', orders: '1 pedido' },
+      ]) +
+      makeTable('Secos', [
+        { name: 'Dulce de Leche x 400g', qty: '6 u', orders: '2 pedidos' },
+        { name: 'Aceitunas Verdes x 2 kg', qty: '2 u', orders: '1 pedido' },
+      ]);
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) { toast.error('Permití ventanas emergentes para ver la vista previa'); return; }
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Hoja de No Pesables de Ejemplo — ${store}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:0;padding:16px;}
+      h1{font-size:18px;margin:0 0 4px;} h2{font-size:13px;margin:12px 0 6px;border-bottom:1.5px solid #222;padding-bottom:3px;}
+      .meta{color:#444;font-size:11px;margin-bottom:12px;}
+      table{width:100%;border-collapse:collapse;margin-bottom:12px;}
+      th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;}
+      th{background:#f3f4f6;font-size:11px;text-transform:uppercase;}
+      .num{text-align:right;font-variant-numeric:tabular-nums;}
+      .sample-bar{background:#fef3c7;border:1px solid #f59e0b;padding:6px 10px;margin-bottom:12px;font-size:11px;font-weight:700;color:#92400e;border-radius:6px;}
+      @media print{@page{size:A4 portrait;margin:0;}body{padding:12mm;}.sample-bar{display:none;}}
+    </style></head><body>
+      <div class="sample-bar">MODELO DE EJEMPLO (A4) — Así se imprime una Hoja de No Pesables para depósito.</div>
+      <h1>Hoja de No Pesables — Hoja #1 — Oberá Nelson (Ejemplo)</h1>
+      <div class="meta">${store} · Impreso: <strong>${printedAt}</strong> · Pedidos: 4</div>
+      ${body}
+      <script>window.onload=function(){window.print();};</script>
+    </body></html>`);
+    win.document.close();
+  };
+
   const handlePreviewSampleRouteSheet = () => {
     setPaperMenuOpen(false);
     const store = (tenant?.name ?? 'Mi Comercio').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1472,11 +1557,30 @@ export default function MonitorPedidosPage() {
                           </strong>
                         </p>
                       </div>
-                      <div className="mt-1 pt-1 border-t border-ivory/10">
+                      <div className="mt-1 pt-1 border-t border-ivory/10 space-y-0.5">
+                        <div className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ivory/45">
+                          Modelos A4 de ejemplo
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handlePreviewSampleWeighablesSheet}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-ivory/85 hover:text-gold hover:bg-gold/10 transition-colors"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5 text-gold shrink-0" />
+                          <span>Hoja de Pesables (ejemplo)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePreviewSampleNonWeighablesSheet}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold text-ivory/85 hover:text-gold hover:bg-gold/10 transition-colors"
+                        >
+                          <Package className="w-3.5 h-3.5 text-gold shrink-0" />
+                          <span>Hoja de No Pesables (ejemplo)</span>
+                        </button>
                         <button
                           type="button"
                           onClick={handlePreviewSampleRouteSheet}
-                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-bold text-gold hover:bg-gold/10 transition-colors"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs font-bold text-gold hover:bg-gold/10 transition-colors"
                         >
                           <ClipboardList className="w-3.5 h-3.5 shrink-0" />
                           <span>Hoja de Ruta (ejemplo)</span>

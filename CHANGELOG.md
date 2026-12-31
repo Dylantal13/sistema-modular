@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(pedidos): agregar Hoja de Pesables y Hoja de No Pesables de ejemplo (A4) en el desplegable de tamaño de hoja` (15:23) — Vista previa A4 de las 3 hojas sin crear pedidos
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** sumados los botones **"Hoja de Pesables (ejemplo)"** y **"Hoja de No Pesables (ejemplo)"** junto a **"Hoja de Ruta (ejemplo)"** bajo la sección *Modelos A4 de ejemplo* en el desplegable de tamaño de hoja.
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(ui,pdf): proforma PDF centrada sin cortes, pestañas Pedidos con MarqueeText, botones centrados en Pedidos/Proveedores y acceso a Listas de Precios en Clientes` (15:20) — Pulido visual mobile y PDF
 - **Proforma PDF (`apps/web/src/lib/ticket-printer.ts`):** agregado `pushCenteredWrapped` en `buildInvoicePdfBlob` para envolver y centrar automáticamente títulos/subtítulos largos al ancho real del papel (`58mm`/`80mm`/`A4`) sin cortarse, y corregido el pie de Proforma (`Documento no valido como factura` en lugar de `Comprobante Autorizado ARCA / AFIP`).
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** agregado `min-w-0 overflow-hidden` + `MarqueeText` en las 3 pestañas (`Pendientes`, `Pendientes de cobro`, `Finalizados`) para evitar desbordes y centrados los botones del header en mobile.
