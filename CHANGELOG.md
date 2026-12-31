@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(rutas,pedidos,billing): Rutas solo clientes, Pedidos con Pendientes de cobro + Cobrar, y Facturación ARCA en lote` (21:50) — Separación limpia Rutas vs Pedidos y emisión masiva ARCA
+- **Rutas (`/rutas`, `apps/web/src/app/(dashboard)/rutas/page.tsx`):** simplificada para mostrar únicamente los **clientes asignados** a cada ruta (con acceso directo a `+ Pedido`, WhatsApp, quitar de ruta y acceso a **Depósito**), moviendo la gestión de entregas y cobros a **Pedidos**.
+- **Pedidos (`/pedidos`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`):**
+  - Agregado el 2° filtro **Pendientes de cobro** (pedidos ya entregados sin cobro registrado), quedando 3 pestañas claras: **Pendientes**, **Pendientes de cobro** y **Finalizados** (solo cuando tiene **Entregado + Cobrado**).
+  - Nuevo endpoint `POST /api/menu/orders/:id/collect` (solo Admin) y botón **Cobrar** directo en Pedidos con el modal unificado (*Pago completo*, *Pago parcial + Cta. Cte.* o *Cuenta Corriente* total).
+- **Facturación ARCA en lote (`apps/web/src/app/(dashboard)/billing/page.tsx`):** agregadas casillas en ventas sin facturar, botón **"Seleccionar todos los sin facturar"** y modal **"Facturación ARCA en lote"** para completar/revisar los datos fiscales de cada venta y emitirlas todas juntas en secuencia.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas,billing): cobro en rutas exclusivo del Admin (completo/parcial/cta cte) y muestra PDF 80mm exacta` (20:15) — Control de cobro en rutas y comprobante de muestra PDF
 - **Rutas de Reparto (`apps/api/src/routes/routes.routes.ts`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`):**
   - Restringido el registro de cobros (`POST /api/routes/:id/stops/:stopId/collect` y botón `Cobrar` en UI) exclusivamente al **Administrador** (los repartidores ya no pueden marcar pagos).

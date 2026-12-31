@@ -527,6 +527,19 @@ export default function BillingPage() {
   const [page,      setPage]      = useState(1);
   const router = useRouter();
   const [afipPreviewMode, setAfipPreviewMode] = useState(false);
+  const [selectedUnbilledIds, setSelectedUnbilledIds] = useState<string[]>([]);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchRows, setBatchRows] = useState<Array<{
+    sale: Sale;
+    invoiceType: AfipDocType;
+    condicionIva: string;
+    docType: string;
+    docNumber: string;
+    recipientName: string;
+    status: 'idle' | 'emitting' | 'ok' | 'error';
+    error?: string;
+  }>>([]);
+  const [batchRunning, setBatchRunning] = useState(false);
   const [afipMeta,  setAfipMeta]  = useState<AfipMeta>({ cuit: null, puntoVenta: null, configured: false, verified: false, production: false, taxCondition: null });
 
   // ── Doc modal (REMITO / MANUAL) ─────────────────────────────────────────
@@ -783,6 +796,103 @@ export default function BillingPage() {
       router.push(`/pedidos?orderId=${encodeURIComponent(sale.linkedOrder.id)}`);
     } else {
       router.push(`/ventas?saleId=${encodeURIComponent(sale.id)}`);
+    }
+  };
+
+  const isSaleUnbilled = (sale: Sale) => {
+    const docs = sale.documents ?? [];
+    const hasAfip = docs.some((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
+    return !hasAfip && !sale.cae && sale.invoiceStatus !== 'ISSUED' && sale.invoiceStatus !== 'PENDING';
+  };
+
+  const toggleSelectUnbilled = (saleId: string) => {
+    setSelectedUnbilledIds((prev) =>
+      prev.includes(saleId) ? prev.filter((id) => id !== saleId) : [...prev, saleId],
+    );
+  };
+
+  const openBatchArcaModal = (targetSales: Sale[]) => {
+    if (!afipMeta.verified) {
+      toast.warning('Configurá y confirmá ARCA en Configuración → Integraciones antes de facturar en lote');
+      return;
+    }
+    if (targetSales.length === 0) {
+      toast.warning('No hay ventas sin facturar seleccionadas');
+      return;
+    }
+    const defaultType: AfipDocType = isEmitterRI ? 'AFIP_B' : 'AFIP_C';
+    setBatchRows(
+      targetSales.map((sale) => {
+        const cleanDoc = (sale.recipientDoc ?? '').replace(/\D/g, '');
+        return {
+          sale,
+          invoiceType: defaultType,
+          condicionIva: '5',
+          docType: cleanDoc.length === 11 ? '80' : cleanDoc.length >= 7 ? '96' : '99',
+          docNumber: sale.recipientDoc ?? '',
+          recipientName: sale.recipientName ?? sale.client?.name ?? 'Consumidor Final',
+          status: 'idle',
+        };
+      }),
+    );
+    setBatchModalOpen(true);
+  };
+
+  const handleRunBatchEmit = async () => {
+    setBatchRunning(true);
+    let okCount = 0;
+    let errCount = 0;
+    const cfg = resolveTicketSettings(tenant);
+
+    for (let i = 0; i < batchRows.length; i++) {
+      const row = batchRows[i];
+      if (row.status === 'ok') {
+        okCount++;
+        continue;
+      }
+      setBatchRows((prev) =>
+        prev.map((r, idx) => (idx === i ? { ...r, status: 'emitting', error: undefined } : r)),
+      );
+      try {
+        const { data: updated } = await api.post<Sale & { newDocument?: SaleDocument & { qrUrl?: string | null }; simulated?: boolean }>(
+          `/billing/emit/${row.sale.id}`,
+          {
+            invoiceType: row.invoiceType,
+            recipientName: row.recipientName.trim() || 'Consumidor Final',
+            recipientDoc: row.docNumber.trim() || undefined,
+            recipientDocType: Number(row.docType),
+            condicionIvaReceptor: Number(row.condicionIva),
+          },
+        );
+        if (updated?.newDocument) {
+          await saveInvoicePdfToFolder(
+            buildPrintableInvoice(row.sale, updated.newDocument, afipMeta, Boolean(updated.simulated)),
+            cfg,
+            { skipDownloadFallback: true },
+          ).catch(() => {});
+        }
+        okCount++;
+        setBatchRows((prev) =>
+          prev.map((r, idx) => (idx === i ? { ...r, status: 'ok', error: undefined } : r)),
+        );
+      } catch (err: any) {
+        errCount++;
+        const msg = err?.response?.data?.error ?? 'Error al emitir';
+        setBatchRows((prev) =>
+          prev.map((r, idx) => (idx === i ? { ...r, status: 'error', error: msg } : r)),
+        );
+      }
+    }
+
+    setBatchRunning(false);
+    await load(page);
+    if (okCount > 0 && errCount === 0) {
+      toast.success(`${okCount} factura(s) ARCA emitidas correctamente`);
+      setSelectedUnbilledIds([]);
+    } else if (okCount > 0) {
+      toast.warning(`${okCount} emitida(s) · ${errCount} con error (revisá el detalle)`);
+    } else {
+      toast.error(`No se pudo emitir ninguna factura (${errCount} error/es)`);
     }
   };
 
@@ -1308,6 +1418,68 @@ export default function BillingPage() {
 
         ) : (
           <>
+            {/* Barra de facturación en lote para ventas sin facturar */}
+            {(() => {
+              const unbilledVisible = filteredSales.filter(isSaleUnbilled);
+              if (unbilledVisible.length === 0) return null;
+              const selectedVisible = unbilledVisible.filter((s) => selectedUnbilledIds.includes(s.id));
+              const allUnbilledSelected = selectedVisible.length === unbilledVisible.length;
+              return (
+                <div className="px-4 sm:px-5 py-2.5 border-b border-ivory/10 bg-navy/40 flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-ivory/80 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allUnbilledSelected}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedUnbilledIds(unbilledVisible.map((s) => s.id));
+                        } else {
+                          setSelectedUnbilledIds([]);
+                        }
+                      }}
+                      className="w-4 h-4 accent-gold rounded"
+                    />
+                    <span>
+                      {selectedVisible.length > 0
+                        ? `${selectedVisible.length} venta(s) sin facturar seleccionada(s)`
+                        : `Seleccionar todos los sin facturar (${unbilledVisible.length})`}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {selectedVisible.length > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openBatchArcaModal(selectedVisible)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                        >
+                          <Send className="w-3.5 h-3.5" /> Facturar seleccionados ({selectedVisible.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedUnbilledIds([])}
+                          className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
+                        >
+                          Limpiar
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedUnbilledIds(unbilledVisible.map((s) => s.id));
+                          openBatchArcaModal(unbilledVisible);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-xs font-bold transition-colors"
+                      >
+                        <Send className="w-3.5 h-3.5" /> Facturar todos sin comprobante ({unbilledVisible.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* ── Vista Mobile / Tablet (< xl): Tarjetas sin scroll horizontal ── */}
             <div className="xl:hidden divide-y divide-ivory/10">
               {filteredSales.map((sale) => {
@@ -1316,6 +1488,8 @@ export default function BillingPage() {
                 const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
                 const clientDisplay = sale.client?.name || sale.recipientName || 'Consumidor Final';
                 const shortSaleId = sale.id.slice(-8).toUpperCase();
+                const unbilled = isSaleUnbilled(sale);
+                const checked = selectedUnbilledIds.includes(sale.id);
 
                 return (
                   <div
@@ -1330,23 +1504,35 @@ export default function BillingPage() {
                       }
                     }}
                     title={sale.linkedOrder ? `Ver Pedido #${sale.linkedOrder.orderNumber}` : `Ver detalle de Venta #${shortSaleId}`}
-                    className="p-4 space-y-3 hover:bg-white/[0.03] transition-colors cursor-pointer"
+                    className={`p-4 space-y-3 hover:bg-white/[0.03] transition-colors cursor-pointer ${checked ? 'bg-gold/10' : ''}`}
                   >
-                    {/* Fila superior: ID + Cliente + Fecha/Vendedor + Total/Método */}
+                    {/* Fila superior: Checkbox + ID + Cliente + Fecha/Vendedor + Total/Método */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center flex-wrap gap-1.5">
-                          <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
-                          {sale.linkedOrder && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
-                              Pedido #{sale.linkedOrder.orderNumber}
-                            </span>
-                          )}
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        {unbilled && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleSelectUnbilled(sale.id)}
+                            aria-label={`Seleccionar venta #${shortSaleId}`}
+                            className="mt-0.5 w-4 h-4 accent-gold rounded shrink-0 cursor-pointer"
+                          />
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
+                            {sale.linkedOrder && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                                Pedido #{sale.linkedOrder.orderNumber}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-bold text-ivory truncate">{clientDisplay}</p>
+                          <p className="text-[11px] font-mono text-ivory/50">
+                            {formatDate(sale.createdAt)} · {sale.user.name}
+                          </p>
                         </div>
-                        <p className="text-xs font-bold text-ivory truncate">{clientDisplay}</p>
-                        <p className="text-[11px] font-mono text-ivory/50">
-                          {formatDate(sale.createdAt)} · {sale.user.name}
-                        </p>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="text-base font-extrabold text-gold tabular-nums leading-tight">
@@ -1543,30 +1729,46 @@ export default function BillingPage() {
                     const afipDocs = docs.filter((d) => d.docType === 'AFIP_A' || d.docType === 'AFIP_B' || d.docType === 'AFIP_C');
                     const clientDisplay = sale.client?.name || sale.recipientName || 'Consumidor Final';
                     const shortSaleId = sale.id.slice(-8).toUpperCase();
+                    const unbilled = isSaleUnbilled(sale);
+                    const checked = selectedUnbilledIds.includes(sale.id);
 
                     return (
                       <tr
                         key={sale.id}
                         onClick={() => navigateToSaleSource(sale)}
                         title={sale.linkedOrder ? `Clic para ver Pedido #${sale.linkedOrder.orderNumber}` : `Clic para ver Venta #${shortSaleId}`}
-                        className="hover:bg-white/[0.04] transition-colors align-middle cursor-pointer"
+                        className={`hover:bg-white/[0.04] transition-colors align-middle cursor-pointer ${checked ? 'bg-gold/10' : ''}`}
                       >
                         {/* ID + Cliente + Fecha/Vendedor */}
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
-                            {sale.linkedOrder && (
-                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
-                                Pedido #{sale.linkedOrder.orderNumber}
-                              </span>
+                          <div className="flex items-start gap-2.5">
+                            {unbilled && (
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => toggleSelectUnbilled(sale.id)}
+                                aria-label={`Seleccionar venta #${shortSaleId}`}
+                                className="mt-0.5 w-4 h-4 accent-gold rounded shrink-0 cursor-pointer"
+                              />
                             )}
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] font-mono font-bold text-gold">#{shortSaleId}</span>
+                                {sale.linkedOrder && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                                    Pedido #{sale.linkedOrder.orderNumber}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-bold text-ivory truncate max-w-[210px] mt-0.5">
+                                {clientDisplay}
+                              </p>
+                              <p className="text-[11px] font-mono text-ivory/50 truncate max-w-[210px]" title={`${sale.user.name} (${sale.user.email})`}>
+                                {formatDate(sale.createdAt)} · {sale.user.name}
+                              </p>
+                            </div>
                           </div>
-                          <p className="text-xs font-bold text-ivory truncate max-w-[210px] mt-0.5">
-                            {clientDisplay}
-                          </p>
-                          <p className="text-[11px] font-mono text-ivory/50 truncate max-w-[210px]" title={`${sale.user.name} (${sale.user.email})`}>
-                            {formatDate(sale.createdAt)} · {sale.user.name}
-                          </p>
                         </td>
 
                         {/* Productos */}
@@ -1746,6 +1948,183 @@ export default function BillingPage() {
       </div>
 
       {/* ── Pagination ───────────────────────────────────────────── */}
+      {/* ── Modal Facturación ARCA en lote ── */}
+      {batchModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-navy-light border border-gold/25 rounded-2xl shadow-2xl w-full max-w-3xl h-[90dvh] sm:h-[680px] max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-ivory/10 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-ivory">
+                  Facturación ARCA en lote ({batchRows.length} ventas)
+                </h3>
+                <p className="text-[11px] text-ivory/55">
+                  Completá o verificá los datos fiscales de cada venta antes de emitirlas todas juntas.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={batchRunning}
+                onClick={() => setBatchModalOpen(false)}
+                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/10 disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3">
+              {batchRows.map((row, idx) => {
+                const ivaOpts = getIvaOptionsForType(row.invoiceType);
+                return (
+                  <div
+                    key={row.sale.id}
+                    className={`rounded-xl border p-3.5 space-y-2.5 ${
+                      row.status === 'ok'
+                        ? 'bg-emerald-500/10 border-emerald-500/35'
+                        : row.status === 'error'
+                          ? 'bg-rose-500/10 border-rose-500/35'
+                          : 'bg-navy/50 border-ivory/15'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-mono font-bold text-gold">#{row.sale.id.slice(-8).toUpperCase()}</span>
+                        {row.sale.linkedOrder && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                            Pedido #{row.sale.linkedOrder.orderNumber}
+                          </span>
+                        )}
+                        <span className="text-xs font-extrabold text-ivory tabular-nums">{fmt(row.sale.total)}</span>
+                      </div>
+                      <span className="text-[11px] font-bold">
+                        {row.status === 'ok' && <span className="text-emerald-400">✓ Emitida</span>}
+                        {row.status === 'emitting' && <span className="text-gold inline-flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Emitiendo...</span>}
+                        {row.status === 'error' && <span className="text-rose-400">Error: {row.error}</span>}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Comprobante</label>
+                        <CustomSelect
+                          value={row.invoiceType}
+                          disabled={batchRunning || row.status === 'ok'}
+                          onChange={(val) => {
+                            const nextT = val as AfipDocType;
+                            setBatchRows((prev) =>
+                              prev.map((r, i) => {
+                                if (i !== idx) return r;
+                                const nextIva =
+                                  nextT === 'AFIP_A'
+                                    ? (r.condicionIva === '1' || r.condicionIva === '6' ? r.condicionIva : '1')
+                                    : nextT === 'AFIP_B'
+                                      ? (r.condicionIva === '1' || r.condicionIva === '6' ? '5' : r.condicionIva)
+                                      : r.condicionIva;
+                                const nextDocType = nextT === 'AFIP_A' ? '80' : r.docType;
+                                return { ...r, invoiceType: nextT, condicionIva: nextIva, docType: nextDocType };
+                              }),
+                            );
+                          }}
+                          options={allowedAfipTypes.map((t) => ({
+                            value: t,
+                            label: t === 'AFIP_A' ? 'Factura A' : t === 'AFIP_B' ? 'Factura B' : 'Factura C',
+                          }))}
+                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !border-ivory/15"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Condición IVA</label>
+                        <CustomSelect
+                          value={row.condicionIva}
+                          disabled={batchRunning || row.status === 'ok'}
+                          onChange={(val) =>
+                            setBatchRows((prev) => prev.map((r, i) => (i === idx ? { ...r, condicionIva: val } : r)))
+                          }
+                          options={ivaOpts}
+                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !border-ivory/15"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Tipo doc.</label>
+                        <CustomSelect
+                          value={row.docType}
+                          disabled={batchRunning || row.status === 'ok'}
+                          onChange={(val) =>
+                            setBatchRows((prev) => prev.map((r, i) => (i === idx ? { ...r, docType: val } : r)))
+                          }
+                          options={
+                            row.invoiceType === 'AFIP_A'
+                              ? [{ value: '80', label: 'CUIT' }]
+                              : [
+                                  { value: '99', label: 'Sin identificar' },
+                                  { value: '96', label: 'DNI' },
+                                  { value: '80', label: 'CUIT' },
+                                ]
+                          }
+                          buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !border-ivory/15"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">CUIT / DNI</label>
+                        <input
+                          disabled={batchRunning || row.status === 'ok'}
+                          value={row.docNumber}
+                          onChange={(e) =>
+                            setBatchRows((prev) => prev.map((r, i) => (i === idx ? { ...r, docNumber: e.target.value } : r)))
+                          }
+                          placeholder={row.invoiceType === 'AFIP_A' ? 'Obligatorio' : 'Opcional'}
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] text-ivory/50 mb-1">Razón social / Cliente</label>
+                        <input
+                          disabled={batchRunning || row.status === 'ok'}
+                          value={row.recipientName}
+                          onChange={(e) =>
+                            setBatchRows((prev) => prev.map((r, i) => (i === idx ? { ...r, recipientName: e.target.value } : r)))
+                          }
+                          placeholder="Consumidor Final"
+                          className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none disabled:opacity-50"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-4 sm:px-5 py-3 border-t border-ivory/10 bg-navy/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <span className="text-xs text-ivory/60">
+                {batchRows.filter((r) => r.status === 'ok').length} de {batchRows.length} emitida(s)
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={batchRunning}
+                  onClick={() => setBatchModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 disabled:opacity-40"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  disabled={batchRunning || batchRows.every((r) => r.status === 'ok')}
+                  onClick={() => void handleRunBatchEmit()}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-45"
+                >
+                  {batchRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  Emitir todas ({batchRows.filter((r) => r.status !== 'ok').length})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── ARCA emit modal (con adaptación RI/Monotributo + Vista previa antes de emitir) ── */}
       {afipModal && (() => {
         const ivaOptions = getIvaOptionsForType(afipInvoiceType);

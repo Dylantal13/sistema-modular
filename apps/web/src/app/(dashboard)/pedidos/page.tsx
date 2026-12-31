@@ -25,6 +25,7 @@ import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBa
 
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 const OrderDocumentsHistoryModal = dynamic(() => import('@/components/orders/OrderDocumentsHistoryModal'), { ssr: false });
+const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
 import {
   resolveTicketSettings,
   printTicketSmart,
@@ -58,6 +59,7 @@ interface MenuOrder {
   tableNumber: string | null;
   customerName: string | null;
   customerPhone?: string | null;
+  clientId?: string | null;
   deliveryAddress?: string | null;
   deliveryFee?: string | number | null;
   deliveryZone?: string | null;
@@ -200,7 +202,7 @@ export default function MonitorPedidosPage() {
   const [loading, setLoading] = useState(true);
   const [chargingId, setChargingId] = useState<string | null>(null);
   // Filtros para vista de administración de Pedidos de Tienda (Comercio / Servicios)
-  const [storeStatusFilter, setStoreStatusFilter] = useState<'PENDING' | 'FINISHED'>('PENDING');
+  const [storeStatusFilter, setStoreStatusFilter] = useState<'PENDING' | 'UNPAID' | 'FINISHED'>('PENDING');
   const [storeModeFilter, setStoreModeFilter] = useState<'ALL' | 'DELIVERY' | 'TAKEAWAY'>('ALL');
   const [storeSearch, setStoreSearch] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(
@@ -292,6 +294,7 @@ export default function MonitorPedidosPage() {
   const [docConfirmOrder, setDocConfirmOrder] = useState<MenuOrder | null>(null);
   const [docArcaType, setDocArcaType] = useState<'AFIP_B' | 'AFIP_A' | 'AFIP_C'>('AFIP_B');
   const [docConfirmBusy, setDocConfirmBusy] = useState(false);
+  const [collectOrder, setCollectOrder] = useState<MenuOrder | null>(null);
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const isAdminUser = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const tenantTaxCond = (tenant as { taxCondition?: string | null } | null)?.taxCondition ?? null;
@@ -316,7 +319,9 @@ export default function MonitorPedidosPage() {
     if (!targetId) return;
     const match = orders.find((o) => o.id === targetId);
     if (!match) return;
-    setStoreStatusFilter(match.status === 'DELIVERED' ? 'FINISHED' : 'PENDING');
+    setStoreStatusFilter(
+      match.status === 'DELIVERED' ? (match.saleId ? 'FINISHED' : 'UNPAID') : 'PENDING',
+    );
     setFocusedOrderId(match.id);
     setTimeout(() => {
       document.getElementById(`order-card-${match.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -844,6 +849,8 @@ export default function MonitorPedidosPage() {
   const preparingOrders = orders.filter((o) => o.status === 'PREPARING');
   const readyOrders = orders.filter((o) => o.status === 'READY');
   const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED');
+  const unpaidDeliveredOrders = deliveredOrders.filter((o) => !o.saleId);
+  const finishedOrders = deliveredOrders.filter((o) => Boolean(o.saleId));
   const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED');
   const activeStoreOrdersCount = pendingOrders.length + preparingOrders.length + readyOrders.length;
 
@@ -852,8 +859,10 @@ export default function MonitorPedidosPage() {
     return orders.filter((o) => {
       if (storeStatusFilter === 'PENDING') {
         if (o.status !== 'PENDING' && o.status !== 'PREPARING' && o.status !== 'READY') return false;
+      } else if (storeStatusFilter === 'UNPAID') {
+        if (o.status !== 'DELIVERED' || Boolean(o.saleId)) return false;
       } else {
-        if (o.status !== 'DELIVERED') return false;
+        if (o.status !== 'DELIVERED' || !o.saleId) return false;
       }
       if (storeModeFilter === 'DELIVERY' && o.orderType !== 'DELIVERY') return false;
       if (storeModeFilter === 'TAKEAWAY' && o.orderType === 'DELIVERY') return false;
@@ -1276,11 +1285,12 @@ export default function MonitorPedidosPage() {
               (showModeFilter && storeModeFilter !== 'ALL' ? 1 : 0);
             return (
               <div className="rounded-2xl bg-navy-light border border-ivory/10 p-3 space-y-2.5">
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
+                <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5">
                   {(
                     [
-                      { id: 'PENDING',  label: 'Pendientes',  count: activeStoreOrdersCount },
-                      { id: 'FINISHED', label: 'Finalizados', count: deliveredOrders.length },
+                      { id: 'PENDING',  label: 'Pendientes',          count: activeStoreOrdersCount },
+                      { id: 'UNPAID',   label: 'Pendientes de cobro', count: unpaidDeliveredOrders.length },
+                      { id: 'FINISHED', label: 'Finalizados',         count: finishedOrders.length },
                     ] as const
                   ).map((tab) => {
                     const active = storeStatusFilter === tab.id;
@@ -1423,7 +1433,9 @@ export default function MonitorPedidosPage() {
                   ? 'No encontramos pedidos con ese filtro'
                   : storeStatusFilter === 'PENDING'
                     ? 'No hay pedidos pendientes en este momento'
-                    : 'No hay pedidos finalizados todavía'}
+                    : storeStatusFilter === 'UNPAID'
+                      ? 'No hay pedidos entregados pendientes de cobro'
+                      : 'No hay pedidos finalizados todavía'}
               </p>
               <p className="text-xs text-ivory/45 max-w-md mx-auto">
                 Cuando un cliente compre desde tu Tienda Online o cargues un pedido, aparecerá acá en tiempo real para armarlo, despacharlo y cobrarlo.
@@ -1508,8 +1520,12 @@ export default function MonitorPedidosPage() {
                           <span className="text-sm font-extrabold text-gold tabular-nums">
                             #{order.orderNumber}
                           </span>
-                          <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${stMeta.cls}`}>
-                            {stMeta.label}
+                          <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
+                            order.status === 'DELIVERED' && !order.saleId
+                              ? 'bg-sky-500/15 text-sky-400 border-sky-500/35'
+                              : stMeta.cls
+                          }`}>
+                            {order.status === 'DELIVERED' && !order.saleId ? 'Entregado · Falta cobrar' : stMeta.label}
                           </span>
                           {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED') && (
                             <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
@@ -1696,24 +1712,36 @@ export default function MonitorPedidosPage() {
                           <div className="flex items-center flex-wrap gap-1.5">
                             {isAdminUser && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (() => {
                               const routeSheetIssued = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
-                              const canFinalize = !order.routeId || routeSheetIssued;
+                              const canDeliver = !order.routeId || routeSheetIssued;
                               return (
                                 <button
                                   type="button"
-                                  disabled={!canFinalize}
+                                  disabled={!canDeliver}
                                   onClick={() => updateStatus(order.id, 'DELIVERED')}
                                   title={
-                                    canFinalize
-                                      ? 'Marcar pedido como Finalizado'
+                                    canDeliver
+                                      ? 'Marcar como Entregado (pasará a Finalizados cuando también esté cobrado)'
                                       : 'Se habilita una vez emitida la Hoja de Ruta que incluye este pedido'
                                   }
                                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Finalizar</span>
+                                  <span>Entregado</span>
                                 </button>
                               );
                             })()}
+
+                            {isAdminUser && !order.saleId && order.status !== 'CANCELLED' && Number(order.total) > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setCollectOrder(order)}
+                                title="Registrar pago completo, pago parcial o enviar a Cuenta Corriente"
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                              >
+                                <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                                <span>Cobrar</span>
+                              </button>
+                            )}
 
                             {isAdminUser && order.status !== 'CANCELLED' && (
                               <button
@@ -2383,6 +2411,34 @@ export default function MonitorPedidosPage() {
 
       {docsHistoryOpen && (
         <OrderDocumentsHistoryModal onClose={() => setDocsHistoryOpen(false)} />
+      )}
+
+      {collectOrder && (
+        <RouteCollectModal
+          orderId={collectOrder.id}
+          stop={{
+            id: collectOrder.id,
+            label: collectOrder.customerName || `Pedido #${collectOrder.orderNumber}`,
+            clientId: collectOrder.clientId ?? null,
+            amountToCollect: collectOrder.total,
+            orderMeta: {
+              orderNumber: collectOrder.orderNumber,
+              total: Number(collectOrder.total),
+              items: collectOrder.items.map((it) => ({
+                name: it.name,
+                quantity: Number(it.quantity),
+                subtotal: Number(it.subtotal),
+              })),
+              saleId: collectOrder.saleId ?? null,
+            },
+          }}
+          disabledPaymentMethods={tenant?.disabledPaymentMethods ?? []}
+          onClose={() => setCollectOrder(null)}
+          onCollected={() => {
+            setCollectOrder(null);
+            void loadOrders(true);
+          }}
+        />
       )}
 
       {docConfirmOrder && (

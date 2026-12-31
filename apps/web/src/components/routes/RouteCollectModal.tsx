@@ -23,7 +23,8 @@ export interface RouteCollectStop {
 }
 
 interface Props {
-  routeId: string;
+  routeId?: string;
+  orderId?: string;
   stop: RouteCollectStop;
   disabledPaymentMethods: string[];
   onClose: () => void;
@@ -41,6 +42,7 @@ const fmtARS = (n: number) =>
 
 export default function RouteCollectModal({
   routeId,
+  orderId,
   stop,
   disabledPaymentMethods,
   onClose,
@@ -103,7 +105,10 @@ export default function RouteCollectModal({
 
     setSubmitting(true);
     try {
-      await api.post(`/routes/${routeId}/stops/${stop.id}/collect`, {
+      const endpoint = orderId
+        ? `/menu/orders/${orderId}/collect`
+        : `/routes/${routeId}/stops/${stop.id}/collect`;
+      await api.post(endpoint, {
         payments,
         notes: notes.trim() || null,
       });

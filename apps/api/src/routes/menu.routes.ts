@@ -2540,6 +2540,152 @@ router.patch('/orders/:id/ticket-meta', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/menu/orders/:id/collect — Admin cobra un pedido desde Pedidos (Pago completo, Pago parcial + Cta. Cte. o Cuenta Corriente total)
+router.post('/orders/:id/collect', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede registrar cobros de pedidos' });
+      return;
+    }
+
+    const parsed = z.object({
+      payments: z.array(z.object({
+        method: z.enum(['CASH', 'CARD', 'TRANSFER', 'CREDIT_ACCOUNT']),
+        amount: z.number().positive('El monto debe ser mayor a 0'),
+        reference: z.string().trim().max(120).optional().nullable(),
+      })).min(1).max(4),
+      notes: z.string().trim().max(300).optional().nullable(),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.errors[0]?.message ?? 'Datos de cobro inválidos' });
+      return;
+    }
+
+    const { payments, notes } = parsed.data;
+    const [order, tenant] = await Promise.all([
+      prisma.menuOrder.findFirst({ where: { id: req.params.id, tenantId } }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { disabledPaymentMethods: true } }),
+    ]);
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    if (order.status === 'CANCELLED') { res.status(400).json({ error: 'No se puede cobrar un pedido cancelado' }); return; }
+    if (order.saleId) { res.status(400).json({ error: 'Este pedido ya fue cobrado' }); return; }
+
+    const disabledSet = new Set(tenant?.disabledPaymentMethods ?? []);
+    for (const p of payments) {
+      if (disabledSet.has(p.method)) {
+        res.status(400).json({ error: `El medio de pago "${p.method}" está desactivado en Configuración` });
+        return;
+      }
+    }
+
+    const total = Math.round(Number(order.total) * 100) / 100;
+    const sumPayments = Math.round(payments.reduce((acc, p) => acc + p.amount, 0) * 100) / 100;
+    if (total > 0 && Math.abs(sumPayments - total) > 0.05) {
+      res.status(400).json({ error: `La suma de los pagos ($${sumPayments}) debe coincidir con el total ($${total})` });
+      return;
+    }
+
+    const hasCredit = payments.some((p) => p.method === 'CREDIT_ACCOUNT');
+    if (hasCredit && !order.clientId) {
+      res.status(400).json({ error: 'Para enviar a Cuenta Corriente el pedido debe tener un cliente vinculado' });
+      return;
+    }
+
+    const rawItems = Array.isArray(order.items) ? (order.items as Array<Record<string, any>>) : [];
+    const validItems = rawItems.filter((it) => typeof it.productId === 'string' && it.productId.length > 0);
+    const primaryDirect = payments.find((p) => p.method !== 'CREDIT_ACCOUNT');
+    const salePm: 'CASH' | 'CARD' | 'TRANSFER' =
+      primaryDirect?.method === 'CARD'
+        ? 'CARD'
+        : primaryDirect?.method === 'TRANSFER'
+          ? 'TRANSFER'
+          : 'CASH';
+
+    const sale = await prisma.$transaction(async (tx) => {
+      const createdSale = await tx.sale.create({
+        data: {
+          tenantId,
+          userId,
+          clientId: order.clientId || null,
+          recipientName: order.customerName || 'Consumidor Final',
+          total: sumPayments,
+          discount: 0,
+          paymentMethod: salePm,
+          notes: `Pedido #${String(order.orderNumber).padStart(3, '0')}${order.customerName ? ` · ${order.customerName}` : ''}${notes ? ` · ${notes}` : ''}`,
+          ...(validItems.length > 0
+            ? {
+                items: {
+                  create: validItems.map((it) => ({
+                    productId: String(it.productId),
+                    quantity: Number(it.actualWeight ?? it.quantity ?? 1),
+                    unitPrice: Number(it.unitPrice ?? 0),
+                    subtotal: Number(it.subtotal ?? 0),
+                  })),
+                },
+              }
+            : {}),
+          payments: {
+            create: payments.map((p) => ({
+              tenantId,
+              method: p.method,
+              amount: p.amount,
+              reference: p.reference ?? null,
+            })),
+          },
+        },
+      });
+
+      if (!order.stockDeducted && validItems.length > 0) {
+        await deductProductStockTx(
+          tx,
+          tenantId,
+          validItems.map((it) => ({ productId: String(it.productId), quantity: Number(it.actualWeight ?? it.quantity ?? 1) })),
+        );
+      }
+
+      // Registrar deuda en Cuenta Corriente (total o saldo restante de pago parcial)
+      const creditTotal = Math.round(
+        payments.filter((p) => p.method === 'CREDIT_ACCOUNT').reduce((acc, p) => acc + p.amount, 0) * 100,
+      ) / 100;
+      if (creditTotal > 0 && order.clientId) {
+        const account = await tx.creditAccount.upsert({
+          where: { clientId: order.clientId },
+          update: { balance: { increment: creditTotal } },
+          create: { tenantId, clientId: order.clientId, balance: creditTotal },
+        });
+        await tx.creditMovement.create({
+          data: {
+            creditAccountId: account.id,
+            type: 'CHARGE',
+            amount: creditTotal,
+            saleId: createdSale.id,
+            description: `Pedido #${String(order.orderNumber).padStart(3, '0')}${notes ? ` · ${notes}` : ''}`,
+          } as any,
+        });
+      }
+
+      // Vincular venta al pedido sin alterar su estado de entrega (si ya estaba DELIVERED pasa a Finalizado automáticamente)
+      await tx.menuOrder.update({
+        where: { id: order.id },
+        data: {
+          saleId: createdSale.id,
+          stockDeducted: true,
+          paymentMethod: hasCredit && !primaryDirect ? 'CREDIT_ACCOUNT' : salePm,
+        },
+      });
+
+      return createdSale;
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.status(201).json({ sale: { ...sale, total: Number(sale.total) } });
+  } catch (err) {
+    console.error('[POST /api/menu/orders/:id/collect]', err);
+    res.status(500).json({ error: 'No se pudo registrar el cobro del pedido' });
+  }
+});
+
 // POST /api/menu/orders/:id/convert-sale — Cobrar pedido: crea Venta real, descuenta stock y suma en Caja
 router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
   try {

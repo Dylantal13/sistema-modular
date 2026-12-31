@@ -672,398 +672,178 @@ export default function RutasPage() {
                 </div>
               </div>
 
-              {/* ── Sub-pestañas limpias: Pedidos vs Historial ── */}
-              <div className="px-4 border-b border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setRouteViewTab('pending')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors ${
-                      routeViewTab === 'pending'
-                        ? 'border-gold text-gold'
-                        : 'border-transparent text-ivory/55 hover:text-ivory'
-                    }`}
-                  >
-                    <Package className="w-3.5 h-3.5 shrink-0" />
-                    <span>Pedidos</span>
-                    <span className="text-[11px] font-bold tabular-nums opacity-75">
-                      ({pendingTotalCount})
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRouteViewTab('history')}
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold border-b-2 transition-colors ${
-                      routeViewTab === 'history'
-                        ? 'border-gold text-gold'
-                        : 'border-transparent text-ivory/55 hover:text-ivory'
-                    }`}
-                  >
-                    <History className="w-3.5 h-3.5 shrink-0" />
-                    <span>Historial</span>
-                    <span className="text-[11px] font-bold tabular-nums opacity-75">
-                      ({historyTotalCount})
-                    </span>
-                  </button>
+              {/* ── Buscador de clientes asignados a la ruta ── */}
+              <div className="px-4 py-2.5 border-b border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-ivory/75">
+                  <Users className="w-3.5 h-3.5 text-gold shrink-0" />
+                  <span>Clientes asignados a esta ruta</span>
                 </div>
-
-                <div className="w-full sm:w-64 pb-2.5 sm:pb-0 sm:py-1.5 min-w-0">
+                <div className="w-full sm:w-64 min-w-0">
                   <MarqueeInput
                     leftIcon={<Search className="w-3.5 h-3.5 text-ivory/40" />}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar cliente, #pedido o producto..."
+                    placeholder="Buscar cliente o dirección..."
                     placeholderClassName="text-xs"
                     className="py-1.5 bg-navy border border-ivory/15 focus:border-gold rounded-xl text-xs text-ivory outline-none"
                   />
                 </div>
               </div>
 
-              {/* ── Contenido de la pestaña activa ── */}
+              {/* ── Lista limpia de clientes asignados a la ruta ── */}
               <div className="p-3 sm:p-4">
-                {routeViewTab === 'pending' ? (
-                  groupedPendingClients.length === 0 ? (
-                    <div className="py-10 px-4 text-center space-y-2">
-                      <CheckCircle2 className="w-8 h-8 text-ivory/30 mx-auto" />
-                      <p className="text-sm font-semibold text-ivory/85">
-                        {search ? 'No hay pedidos para esa búsqueda' : 'No hay pedidos pendientes en esta ruta'}
-                      </p>
-                      <p className="text-xs text-ivory/50">
-                        Los pedidos de clientes de esta zona van a aparecer acá.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {groupedPendingClients.map((group) => {
-                        const waHref = buildWhatsappHref(group.phone);
-                        const cliMatch = group.clientId ? clients.find((c) => c.id === group.clientId) : null;
-                        const quickOrderTarget = cliMatch ?? (group.clientId ? {
-                          id: group.clientId,
-                          name: group.name,
-                          phone: group.phone,
-                          address: group.address && group.address !== 'Sin dirección' ? group.address : null,
+                {(() => {
+                  const q = search.trim().toLowerCase();
+                  const seenKeys = new Set<string>();
+                  const assignedClients: Array<{
+                    key: string;
+                    clientId: string | null;
+                    name: string;
+                    address: string;
+                    phone: string | null;
+                    firstStop: RouteStop;
+                    firstStopIndex: number;
+                    pendingOrdersCount: number;
+                  }> = [];
+
+                  selectedRoute.stops.forEach((s, idx) => {
+                    const key = s.clientId ? `cli:${s.clientId}` : `lbl:${s.label.trim().toLowerCase()}`;
+                    const existing = assignedClients.find((c) => c.key === key);
+                    const isPendingOrder = Boolean(s.orderId && s.orderMeta?.status !== 'CANCELLED' && s.status !== 'COMPLETED');
+                    if (existing) {
+                      if (isPendingOrder) existing.pendingOrdersCount += 1;
+                      return;
+                    }
+                    seenKeys.add(key);
+                    assignedClients.push({
+                      key,
+                      clientId: s.clientId ?? null,
+                      name: s.label,
+                      address: s.address,
+                      phone: s.phone ?? null,
+                      firstStop: s,
+                      firstStopIndex: idx,
+                      pendingOrdersCount: isPendingOrder ? 1 : 0,
+                    });
+                  });
+
+                  const filteredAssigned = assignedClients.filter((c) => {
+                    if (!q) return true;
+                    return (
+                      c.name.toLowerCase().includes(q) ||
+                      (c.address ?? '').toLowerCase().includes(q) ||
+                      (c.phone ?? '').toLowerCase().includes(q)
+                    );
+                  });
+
+                  if (filteredAssigned.length === 0) {
+                    return (
+                      <div className="py-10 px-4 text-center space-y-2">
+                        <Users className="w-8 h-8 text-ivory/30 mx-auto" />
+                        <p className="text-sm font-semibold text-ivory/85">
+                          {search ? 'No hay clientes para esa búsqueda' : 'Todavía no hay clientes asignados a esta ruta'}
+                        </p>
+                        <p className="text-xs text-ivory/50">
+                          Usá el botón <strong>Sumar</strong> arriba para asignar clientes a esta zona. Los envíos, entregas y cobros se gestionan desde <strong>Pedidos</strong>.
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2">
+                      {filteredAssigned.map((entry) => {
+                        const waHref = buildWhatsappHref(entry.phone);
+                        const cliMatch = entry.clientId ? clients.find((c) => c.id === entry.clientId) : null;
+                        const quickOrderTarget = cliMatch ?? (entry.clientId ? {
+                          id: entry.clientId,
+                          name: entry.name,
+                          phone: entry.phone,
+                          address: entry.address && entry.address !== 'Sin dirección' ? entry.address : null,
                         } : null);
+
                         return (
                           <div
-                            key={group.key}
-                            className="rounded-xl bg-navy/35 border border-ivory/15 overflow-hidden"
+                            key={entry.key}
+                            role={quickOrderTarget ? 'button' : undefined}
+                            tabIndex={quickOrderTarget ? 0 : undefined}
+                            onClick={() => {
+                              if (quickOrderTarget) setQuickOrderClient(quickOrderTarget);
+                            }}
+                            onKeyDown={(e) => {
+                              if (quickOrderTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                e.preventDefault();
+                                setQuickOrderClient(quickOrderTarget);
+                              }
+                            }}
+                            title={quickOrderTarget ? `Tocar para cargar un nuevo pedido a ${entry.name}` : undefined}
+                            className={`rounded-xl bg-navy/35 border border-ivory/15 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                              quickOrderTarget ? 'cursor-pointer hover:bg-white/[5%] hover:border-gold/35' : ''
+                            }`}
                           >
-                            {/* Cabecera limpia del cliente (tocar abre Nuevo Pedido directamente) */}
-                            <div
-                              role={quickOrderTarget ? 'button' : undefined}
-                              tabIndex={quickOrderTarget ? 0 : undefined}
-                              onClick={() => {
-                                if (quickOrderTarget) setQuickOrderClient(quickOrderTarget);
-                              }}
-                              onKeyDown={(e) => {
-                                if (quickOrderTarget && (e.key === 'Enter' || e.key === ' ')) {
-                                  e.preventDefault();
-                                  setQuickOrderClient(quickOrderTarget);
-                                }
-                              }}
-                              title={quickOrderTarget ? `Tocar para cargar un nuevo pedido a ${group.name}` : undefined}
-                              className={`px-3.5 py-2.5 border-b border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
-                                quickOrderTarget ? 'cursor-pointer hover:bg-white/[5%]' : ''
-                              }`}
-                            >
-                              <div className="min-w-0 space-y-0.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <h3 className="text-sm font-bold text-ivory break-words">
-                                    {group.name}
-                                  </h3>
-                                  <span className="text-[11px] font-medium text-ivory/55">
-                                    {group.stops.length} {group.stops.length === 1 ? 'pedido' : 'pedidos'}
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-sm font-bold text-ivory break-words">{entry.name}</h3>
+                                {entry.pendingOrdersCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold">
+                                    {entry.pendingOrdersCount} {entry.pendingOrdersCount === 1 ? 'pedido activo' : 'pedidos activos'}
                                   </span>
+                                )}
+                              </div>
+                              {((entry.address && entry.address !== 'Sin dirección') || entry.phone) && (
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ivory/60">
+                                  {entry.address && entry.address !== 'Sin dirección' && (
+                                    <span className="inline-flex items-center gap-1 break-words">
+                                      <MapPin className="w-3 h-3 text-ivory/45 shrink-0" />
+                                      <span>{entry.address}</span>
+                                    </span>
+                                  )}
+                                  {entry.phone && (
+                                    waHref ? (
+                                      <a
+                                        href={waHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-flex items-center gap-1 text-emerald-500 hover:underline font-medium"
+                                      >
+                                        <MessageCircle className="w-3 h-3 shrink-0" /> {entry.phone}
+                                      </a>
+                                    ) : (
+                                      <span>{entry.phone}</span>
+                                    )
+                                  )}
                                 </div>
-                                {((group.address && group.address !== 'Sin dirección') || group.phone) && (
-                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ivory/60">
-                                    {group.address && group.address !== 'Sin dirección' && (
-                                      <span className="inline-flex items-center gap-1 break-words">
-                                        <MapPin className="w-3 h-3 text-ivory/45 shrink-0" />
-                                        <span>{group.address}</span>
-                                      </span>
-                                    )}
-                                    {group.phone && (
-                                      waHref ? (
-                                        <a
-                                          href={waHref}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => e.stopPropagation()}
-                                          className="inline-flex items-center gap-1 text-emerald-500 hover:underline font-medium"
-                                        >
-                                          <MessageCircle className="w-3 h-3 shrink-0" /> {group.phone}
-                                        </a>
-                                      ) : (
-                                        <span>{group.phone}</span>
-                                      )
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-ivory/10 shrink-0">
-                                <span className="text-sm font-extrabold text-ivory tabular-nums">
-                                  {fmtARS(group.totalAmount)}
-                                </span>
-                                {quickOrderTarget && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setQuickOrderClient(quickOrderTarget);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-[11px] font-bold text-gold transition-colors"
-                                  >
-                                    <Plus className="w-3 h-3" /> Pedido
-                                  </button>
-                                )}
-                              </div>
+                              )}
                             </div>
 
-                            {/* Pedidos pendientes de este cliente */}
-                            <div className="divide-y divide-ivory/10">
-                              {group.stops.map((stop) => {
-                                const isPaid = Boolean(stop.orderMeta?.saleId);
-                                const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
-                                const stopIndex = selectedRoute.stops.findIndex((s) => s.id === stop.id);
-                                const canCollect = isAdmin && !isPaid && amount > 0;
-
-                                return (
-                                  <div key={stop.id} className="p-3.5 space-y-2.5 bg-navy-light">
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                        <span className="text-xs font-bold text-ivory">
-                                          {stop.orderMeta?.orderNumber != null
-                                            ? `Pedido #${String(stop.orderMeta.orderNumber).padStart(3, '0')}`
-                                            : 'Visita / Entrega'}
-                                        </span>
-                                        {isPaid && (
-                                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-[10px] font-bold">
-                                            Cobrado
-                                          </span>
-                                        )}
-                                      </div>
-                                      <span className="text-sm font-extrabold text-ivory tabular-nums">
-                                        {fmtARS(amount)}
-                                      </span>
-                                    </div>
-
-                                    {stop.orderMeta && stop.orderMeta.items.length > 0 && (
-                                      <div className="flex flex-wrap gap-1.5">
-                                        {stop.orderMeta.items.map((it, idx) => (
-                                          <span
-                                            key={idx}
-                                            className="inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 max-w-full px-2 py-1 rounded-lg bg-navy/50 border border-ivory/15 text-xs text-ivory/85"
-                                          >
-                                            <span className="font-bold text-ivory tabular-nums">{it.quantity}×</span>
-                                            <span className="break-words">{it.name}</span>
-                                            {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                              <span className="text-[11px] font-semibold text-ivory/65 tabular-nums">
-                                                ({it.actualWeightKg} kg)
-                                              </span>
-                                            )}
-                                            <span className="text-ivory/50 tabular-nums">{fmtARS(it.subtotal)}</span>
-                                          </span>
-                                        ))}
-                                      </div>
-                                    )}
-
-                                    {stop.notes && (
-                                      <p className="text-xs text-ivory/60 flex items-start gap-1.5">
-                                        <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5 text-ivory/45" />
-                                        <span className="break-words">{stop.notes}</span>
-                                      </p>
-                                    )}
-
-                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <button
-                                          type="button"
-                                          disabled={busyStopId === stop.id}
-                                          onClick={() => handleToggleStopDelivered(stop)}
-                                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory text-xs font-bold transition-colors disabled:opacity-50"
-                                        >
-                                          {busyStopId === stop.id ? (
-                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                          ) : (
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                          )}
-                                          Entregado
-                                        </button>
-
-                                        {canCollect && (
-                                          <button
-                                            type="button"
-                                            onClick={() => setCollectStop(stop)}
-                                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
-                                          >
-                                            <Banknote className="w-3.5 h-3.5" /> Cobrar
-                                          </button>
-                                        )}
-                                      </div>
-
-                                      <div className="flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          disabled={stopIndex <= 0}
-                                          onClick={() => handleMoveStop(stop.id, -1)}
-                                          title="Subir orden"
-                                          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
-                                        >
-                                          <ArrowUp className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={stopIndex >= selectedRoute.stops.length - 1}
-                                          onClick={() => handleMoveStop(stop.id, 1)}
-                                          title="Bajar orden"
-                                          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/65 disabled:opacity-30"
-                                        >
-                                          <ArrowDown className="w-3.5 h-3.5" />
-                                        </button>
-                                        {isAdmin && (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveStop(stop)}
-                                            title="Quitar de la ruta"
-                                            className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/30 text-ivory/60 hover:text-red-400"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                            <div className="flex items-center justify-end gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                              {quickOrderTarget && (
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickOrderClient(quickOrderTarget)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
+                                >
+                                  <Plus className="w-3.5 h-3.5" /> Pedido
+                                </button>
+                              )}
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveStop(entry.firstStop)}
+                                  title="Quitar cliente de la ruta"
+                                  className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 hover:border-red-500/30 text-ivory/60 hover:text-red-400"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                  )
-                ) : (
-                  /* ── Pestaña 2: Historial de entregas completadas ── */
-                  historyStops.length === 0 ? (
-                    <div className="py-10 px-4 text-center space-y-2">
-                      <History className="w-8 h-8 text-ivory/25 mx-auto" />
-                      <p className="text-sm font-semibold text-ivory/80">
-                        {search ? 'No hay entregas en el historial para esa búsqueda' : 'Todavía no hay entregas completadas'}
-                      </p>
-                      <p className="text-xs text-ivory/50">
-                        Los pedidos que marques como <strong>Entregado</strong> van a quedar registrados acá.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {historyStops.map((stop) => {
-                        const amount = Number(stop.orderMeta?.total ?? stop.amountToCollect ?? 0);
-                        const isPaid = Boolean(stop.orderMeta?.saleId);
-                        const histCliMatch = stop.clientId ? clients.find((c) => c.id === stop.clientId) : null;
-                        const histQuickOrderTarget = histCliMatch ?? (stop.clientId ? {
-                          id: stop.clientId,
-                          name: stop.label,
-                          phone: stop.phone,
-                          address: stop.address && stop.address !== 'Sin dirección' ? stop.address : null,
-                        } : null);
-                        return (
-                          <div
-                            key={stop.id}
-                            className="rounded-xl bg-navy/35 border border-ivory/15 p-3.5 space-y-2"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                {histQuickOrderTarget ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuickOrderClient(histQuickOrderTarget)}
-                                    title={`Tocar para cargar un nuevo pedido a ${stop.label}`}
-                                    className="text-sm font-bold text-ivory hover:text-gold transition-colors break-words text-left"
-                                  >
-                                    {stop.label}
-                                  </button>
-                                ) : (
-                                  <span className="text-sm font-bold text-ivory break-words">{stop.label}</span>
-                                )}
-                                {stop.orderMeta?.orderNumber != null && (
-                                  <span className="text-xs font-bold text-ivory/60">
-                                    #{String(stop.orderMeta.orderNumber).padStart(3, '0')}
-                                  </span>
-                                )}
-                                {isPaid && (
-                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 text-[10px] font-bold">
-                                    Cobrado
-                                  </span>
-                                )}
-                              </div>
-                              <span className="text-sm font-extrabold text-ivory tabular-nums">{fmtARS(amount)}</span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ivory/55">
-                              {stop.completedAt && (
-                                <span>
-                                  Entregado: {new Date(stop.completedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
-                                </span>
-                              )}
-                              {stop.address && stop.address !== 'Sin dirección' && (
-                                <span className="inline-flex items-center gap-1 break-words">
-                                  <MapPin className="w-3 h-3 shrink-0" /> {stop.address}
-                                </span>
-                              )}
-                            </div>
-
-                            {stop.orderMeta && stop.orderMeta.items.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {stop.orderMeta.items.map((it, idx) => (
-                                  <span
-                                    key={idx}
-                                    className="inline-flex items-center flex-wrap gap-1 max-w-full px-2 py-0.5 rounded-lg bg-navy-light border border-ivory/15 text-xs text-ivory/80"
-                                  >
-                                    <span className="font-bold text-ivory tabular-nums">{it.quantity}×</span>
-                                    <span className="break-words">{it.name}</span>
-                                    {it.actualWeightKg != null && it.actualWeightKg > 0 && (
-                                      <span className="text-ivory/60 tabular-nums">({it.actualWeightKg} kg)</span>
-                                    )}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                              {histQuickOrderTarget && (
-                                <button
-                                  type="button"
-                                  onClick={() => setQuickOrderClient(histQuickOrderTarget)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold"
-                                >
-                                  <Plus className="w-3.5 h-3.5" /> Nuevo pedido
-                                </button>
-                              )}
-                              {isAdmin && !isPaid && amount > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setCollectStop(stop)}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
-                                >
-                                  <Banknote className="w-3.5 h-3.5" /> Cobrar
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                disabled={busyStopId === stop.id}
-                                onClick={() => handleToggleStopDelivered(stop)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80"
-                              >
-                                Volver a pendiente
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
-                )}
+                  );
+                })()}
               </div>
             </div>
           )}
