@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import CreateRouteModal, { type CreatedRouteSummary } from '@/components/routes/CreateRouteModal';
+import { clearNewClientDraft, loadNewClientDraft, saveNewClientDraft } from '@/lib/draft-storage';
 
 export interface ClientFormTarget {
   id: string;
@@ -57,17 +58,56 @@ export default function ClientFormModal({
     subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'),
   );
 
-  const [name, setName] = useState(editing?.name ?? initialName);
-  const [email, setEmail] = useState(editing?.email ?? '');
-  const [phone, setPhone] = useState(editing?.phone ?? initialPhone);
-  const [document, setDocument] = useState(editing?.document ?? '');
-  const [address, setAddress] = useState(editing?.address ?? '');
-  const [defaultPriceListId, setDefaultPriceListId] = useState(editing?.defaultPriceListId ?? '');
+  const initialDraft = !editing ? loadNewClientDraft(tenant?.id) : null;
+  const [name, setName] = useState(editing?.name ?? (initialName || initialDraft?.name || ''));
+  const [email, setEmail] = useState(editing?.email ?? initialDraft?.email ?? '');
+  const [phone, setPhone] = useState(editing?.phone ?? (initialPhone || initialDraft?.phone || ''));
+  const [document, setDocument] = useState(editing?.document ?? initialDraft?.document ?? '');
+  const [address, setAddress] = useState(editing?.address ?? initialDraft?.address ?? '');
+  const [defaultPriceListId, setDefaultPriceListId] = useState(editing?.defaultPriceListId ?? initialDraft?.defaultPriceListId ?? '');
   const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number }>>([]);
   const [routesList, setRoutesList] = useState<CreatedRouteSummary[]>([]);
-  const [selectedRouteId, setSelectedRouteId] = useState('');
+  const [selectedRouteId, setSelectedRouteId] = useState(!editing ? (initialDraft?.selectedRouteId ?? '') : '');
   const [createRouteOpen, setCreateRouteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const hasDraftData =
+    !editing &&
+    Boolean(
+      name.trim() ||
+      email.trim() ||
+      phone.trim() ||
+      document.trim() ||
+      address.trim() ||
+      defaultPriceListId ||
+      selectedRouteId,
+    );
+
+  // Guardar borrador automáticamente mientras se carga un cliente nuevo
+  useEffect(() => {
+    if (editing) return;
+    saveNewClientDraft(tenant?.id, {
+      name,
+      email,
+      phone,
+      document,
+      address,
+      defaultPriceListId,
+      selectedRouteId,
+    });
+  }, [editing, tenant?.id, name, email, phone, document, address, defaultPriceListId, selectedRouteId]);
+
+  const handleClearDraft = () => {
+    setName('');
+    setEmail('');
+    setPhone('');
+    setDocument('');
+    setAddress('');
+    setDefaultPriceListId('');
+    setSelectedRouteId('');
+    clearNewClientDraft(tenant?.id);
+    toast.info('Borrador limpiado');
+  };
 
   useEffect(() => {
     api.get<Array<{ id: string; name: string; adjustmentPct: string | number }>>('/price-lists')
@@ -174,6 +214,7 @@ export default function ClientFormModal({
 
       const { data } = await api.post<SavedClientPayload>('/clients', payload);
       await attachToRouteIfNeeded(data.id);
+      clearNewClientDraft(tenant?.id);
       toast.success(chosenRoute ? `Cliente creado y agregado a "${chosenRoute.name}"` : 'Cliente creado');
       onSaved(data);
     } catch (err: any) {
@@ -199,9 +240,16 @@ export default function ClientFormModal({
               <UserRound className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-ivory leading-tight">
-                {editing ? 'Editar cliente' : 'Nuevo cliente'}
-              </h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-ivory leading-tight">
+                  {editing ? 'Editar cliente' : hasDraftData ? 'Borrador · Nuevo cliente' : 'Nuevo cliente'}
+                </h2>
+                {hasDraftData && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-[10px] font-bold text-amber-400">
+                    Borrador
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-ivory/50 truncate">
                 {mode === 'pos'
                   ? 'Se guarda en Clientes y queda asignado al ticket actual'
@@ -363,7 +411,7 @@ export default function ClientFormModal({
 
           {/* Footer */}
           <div className="flex items-center justify-between gap-2 pt-3 border-t border-gold/10">
-            <div>
+            <div className="flex items-center gap-2">
               {editing && onRequestDelete && (
                 <button
                   type="button"
@@ -372,6 +420,16 @@ export default function ClientFormModal({
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Eliminar
+                </button>
+              )}
+              {!editing && hasDraftData && (
+                <button
+                  type="button"
+                  onClick={handleClearDraft}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/75 hover:text-ivory text-xs font-semibold transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Limpiar
                 </button>
               )}
             </div>

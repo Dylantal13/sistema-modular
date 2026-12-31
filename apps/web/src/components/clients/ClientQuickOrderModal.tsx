@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeText } from '@/components/ui/MarqueeText';
 import { DecimalInput } from '@/components/ui/DecimalInput';
+import { clearQuickOrderDraft, loadQuickOrderDraft, saveQuickOrderDraft } from '@/lib/draft-storage';
 
 interface LiteProduct {
   id: string;
@@ -85,6 +86,10 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
   const [notes, setNotes] = useState('');
   const [cart, setCart] = useState<CartRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [draftHydrated, setDraftHydrated] = useState(false);
+
+  const draftClientKey = client?.id ?? selectedClientId ?? null;
+  const hasDraft = cart.length > 0 || notes.trim().length > 0;
 
   const supplierNameById = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
 
@@ -152,6 +157,60 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
       .catch(() => toast.error('No se pudo cargar el catálogo'))
       .finally(() => setLoading(false));
   }, [subscription?.hasRoutes, subscription?.hasSuppliers, client]);
+
+  // Restaurar borrador guardado cuando los productos terminan de cargar
+  useEffect(() => {
+    if (loading || draftHydrated) return;
+    const saved = loadQuickOrderDraft(tenant?.id, draftClientKey);
+    if (saved) {
+      if (saved.notes) setNotes(saved.notes);
+      if (saved.priceListId !== undefined) setPriceListId(saved.priceListId);
+      if (saved.orderType) setOrderType(saved.orderType);
+      if (saved.routeId && !assignedClientRoute) setRouteId(saved.routeId);
+      if (saved.items.length > 0 && products.length > 0) {
+        const prodMap = new Map(products.map((p) => [p.id, p]));
+        const restored: CartRow[] = [];
+        const effPl = saved.priceListId ?? priceListId;
+        for (const it of saved.items) {
+          const prod = prodMap.get(it.productId);
+          if (!prod) continue;
+          restored.push({
+            product: prod,
+            quantity: it.quantity,
+            unitPrice: resolvePrice(prod, effPl),
+            orderUnit: it.orderUnit,
+          });
+        }
+        if (restored.length > 0) setCart(restored);
+      }
+    }
+    setDraftHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, draftHydrated, products.length]);
+
+  // Guardar borrador automáticamente ante cualquier cambio
+  useEffect(() => {
+    if (!draftHydrated) return;
+    saveQuickOrderDraft(tenant?.id, draftClientKey, {
+      selectedClientId,
+      priceListId,
+      routeId: assignedClientRoute?.id ?? routeId,
+      orderType,
+      notes,
+      items: cart.map((r) => ({
+        productId: r.product.id,
+        quantity: r.quantity,
+        ...(r.orderUnit ? { orderUnit: r.orderUnit } : {}),
+      })),
+    });
+  }, [draftHydrated, tenant?.id, draftClientKey, selectedClientId, priceListId, routeId, assignedClientRoute?.id, orderType, notes, cart]);
+
+  const handleClearDraft = () => {
+    setCart([]);
+    setNotes('');
+    clearQuickOrderDraft(tenant?.id, draftClientKey);
+    toast.info('Borrador de pedido limpiado');
+  };
 
   const resolvePrice = (p: LiteProduct, plId: string): number => {
     const basePrice = Number(p.price) || 0;
@@ -302,6 +361,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
         })),
       });
       const num = String(data.order?.orderNumber ?? '').padStart(3, '0');
+      clearQuickOrderDraft(tenant?.id, draftClientKey);
       toast.success(`Pedido #${num} enviado a Pedidos (sin cobro)`);
       if (alsoPrintProforma) printProforma('PROFORMA DE PEDIDO', `#${num}`);
       onSuccess?.();
@@ -322,8 +382,18 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
             <div className="flex items-center gap-2 min-w-0">
               <ShoppingBag className="w-4 h-4 text-gold shrink-0" />
               <h2 className="text-sm sm:text-base font-bold text-ivory min-w-0 flex-1">
-                <MarqueeText text={`Nuevo Pedido${activeClient ? ` · ${activeClient.name}` : ''}`} />
+                <MarqueeText text={`${hasDraft ? 'Borrador' : 'Nuevo Pedido'}${activeClient ? ` · ${activeClient.name}` : ''}`} />
               </h2>
+              {hasDraft && (
+                <button
+                  type="button"
+                  onClick={handleClearDraft}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/75 hover:text-ivory shrink-0"
+                  title="Limpiar borrador de pedido"
+                >
+                  <Trash2 className="w-3 h-3" /> Limpiar
+                </button>
+              )}
             </div>
             <p className="text-[11px] text-ivory/50 truncate">
               Armá los productos y envialo a Pedidos / Depósito para preparar y cobrar al entregar.

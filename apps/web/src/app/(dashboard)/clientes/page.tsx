@@ -13,6 +13,7 @@ import EntityExcelImportModal from '@/components/ui/EntityExcelImportModal';
 import ClientFormModal from '@/components/clients/ClientFormModal';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
+import { hasNewClientDraft, hasQuickOrderDraft } from '@/lib/draft-storage';
 
 const ClientHistoryDrawer = dynamic(() => import('@/components/clients/ClientHistoryDrawer'), { ssr: false });
 const ClientQuickOrderModal = dynamic(() => import('@/components/clients/ClientQuickOrderModal'), { ssr: false });
@@ -53,6 +54,13 @@ export default function ClientsPage() {
   const [historyClientId, setHistoryClientId] = useState<string | null>(null);
   const [quickOrderClient, setQuickOrderClient] = useState<Client | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [, setDraftTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setDraftTick((n) => n + 1);
+    window.addEventListener('sm-drafts-changed', bump);
+    return () => window.removeEventListener('sm-drafts-changed', bump);
+  }, []);
   const [loyaltyMeta, setLoyaltyMeta] = useState<{ isEnabled: boolean; pointsLabel: string; minRewardCost: number | null }>({
     isEnabled: false,
     pointsLabel: 'Puntos',
@@ -163,7 +171,7 @@ export default function ClientsPage() {
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 bg-gold/90 hover:bg-gold text-navy font-semibold text-xs sm:text-sm rounded-xl transition-colors min-w-0"
           >
             <Plus className="w-4 h-4 shrink-0" />
-            <MarqueeText text="Nuevo cliente" />
+            <MarqueeText text={hasNewClientDraft(tenant?.id) ? 'Borrador cliente' : 'Nuevo cliente'} />
           </button>
         </div>
       </div>
@@ -316,7 +324,7 @@ export default function ClientsPage() {
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
                       title="Cargar pedido directo para este cliente"
                     >
-                      <ShoppingBag className="w-3.5 h-3.5" /> + Pedido
+                      <ShoppingBag className="w-3.5 h-3.5" /> {hasQuickOrderDraft(tenant?.id, c.id) ? 'Borrador' : '+ Pedido'}
                     </button>
                     <button
                       type="button"
@@ -476,7 +484,7 @@ export default function ClientsPage() {
                         title="Cargar pedido directo para este cliente (sin cobrar)"
                       >
                         <ShoppingBag className="w-3.5 h-3.5" />
-                        <span>+ Pedido</span>
+                        <span>{hasQuickOrderDraft(tenant?.id, c.id) ? 'Borrador' : '+ Pedido'}</span>
                       </button>
                       <button
                         type="button"

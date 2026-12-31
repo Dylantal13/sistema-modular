@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(clientes,rutas): borrador automático con botón Limpiar en Nuevo Cliente y Nuevo Pedido` (22:22) — Persistencia local de borradores
+- **Helper centralizado (`apps/web/src/lib/draft-storage.ts`):** guarda automáticamente en `localStorage` los borradores de nuevo cliente y de nuevo pedido por cliente/comercio, limpiándolos al guardar o al pulsar **Limpiar**.
+- **Nuevo Cliente (`apps/web/src/components/clients/ClientFormModal.tsx` y `apps/web/src/app/(dashboard)/clientes/page.tsx`):** restaura el borrador al reabrir, muestra **"Borrador · Nuevo cliente"** + botón **Limpiar** dentro del modal y actualiza el botón principal a **Borrador cliente** cuando hay datos pendientes.
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx` y `apps/web/src/app/(dashboard)/rutas/page.tsx`):** restaura productos, cantidades y observaciones por cliente, cambia el título a **"Borrador · [Cliente]"** con botón **Limpiar**, y muestra **Borrador** en lugar de **+ Pedido** en Rutas y Clientes cuando existe un pedido a medias.
+- **Archivos:** `apps/web/src/lib/draft-storage.ts`, `apps/web/src/components/clients/ClientFormModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(rutas,clientes): quitar sufijo "(Plantilla)" y campo "Lista de precios sugerida" al crear rutas` (22:14) — Limpieza en selector y creación de rutas
 - **Clientes (`apps/web/src/components/clients/ClientFormModal.tsx`):** eliminado el sufijo `(Plantilla)` en las opciones de rutas.
 - **Rutas (`apps/web/src/app/(dashboard)/rutas/page.tsx`):** quitado el selector `Lista de precios sugerida (opcional)` del modal de crear/editar ruta.

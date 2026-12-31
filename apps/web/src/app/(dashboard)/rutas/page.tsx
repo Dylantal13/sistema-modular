@@ -14,6 +14,7 @@ import { useRealtime } from '@/context/RealtimeContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { hasQuickOrderDraft } from '@/lib/draft-storage';
 
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
@@ -165,6 +166,13 @@ export default function RutasPage() {
     address?: string | null;
     defaultPriceListId?: string | null;
   } | null>(null);
+  const [, setDraftTick] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setDraftTick((n) => n + 1);
+    window.addEventListener('sm-drafts-changed', bump);
+    return () => window.removeEventListener('sm-drafts-changed', bump);
+  }, []);
 
   const [busyStopId, setBusyStopId] = useState<string | null>(null);
 
@@ -824,7 +832,7 @@ export default function RutasPage() {
                                   onClick={() => setQuickOrderClient(quickOrderTarget)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors"
                                 >
-                                  <Plus className="w-3.5 h-3.5" /> Pedido
+                                  <Plus className="w-3.5 h-3.5" /> {hasQuickOrderDraft(tenant?.id, entry.clientId) ? 'Borrador' : 'Pedido'}
                                 </button>
                               )}
                               {isAdmin && (
