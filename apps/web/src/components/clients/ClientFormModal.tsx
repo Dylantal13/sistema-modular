@@ -58,13 +58,24 @@ export default function ClientFormModal({
     subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'),
   );
 
+  const lastPriceListStorageKey = `sm_last_client_price_list_${tenant?.id || 'default'}`;
+  const readLastPriceListId = () => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem(lastPriceListStorageKey) || '';
+    } catch {
+      return '';
+    }
+  };
   const initialDraft = !editing ? loadNewClientDraft(tenant?.id) : null;
   const [name, setName] = useState(editing?.name ?? (initialName || initialDraft?.name || ''));
   const [email, setEmail] = useState(editing?.email ?? initialDraft?.email ?? '');
   const [phone, setPhone] = useState(editing?.phone ?? (initialPhone || initialDraft?.phone || ''));
   const [document, setDocument] = useState(editing?.document ?? initialDraft?.document ?? '');
   const [address, setAddress] = useState(editing?.address ?? initialDraft?.address ?? '');
-  const [defaultPriceListId, setDefaultPriceListId] = useState(editing?.defaultPriceListId ?? initialDraft?.defaultPriceListId ?? '');
+  const [defaultPriceListId, setDefaultPriceListId] = useState(
+    editing?.defaultPriceListId ?? initialDraft?.defaultPriceListId ?? (!editing ? readLastPriceListId() : ''),
+  );
   const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number }>>([]);
   const [routesList, setRoutesList] = useState<CreatedRouteSummary[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState(!editing ? (initialDraft?.selectedRouteId ?? '') : '');
@@ -79,13 +90,13 @@ export default function ClientFormModal({
       phone.trim() ||
       document.trim() ||
       address.trim() ||
-      defaultPriceListId ||
       selectedRouteId,
     );
 
   // Guardar borrador automáticamente mientras se carga un cliente nuevo
   useEffect(() => {
     if (editing) return;
+    if (!hasDraftData) return;
     saveNewClientDraft(tenant?.id, {
       name,
       email,
@@ -95,7 +106,7 @@ export default function ClientFormModal({
       defaultPriceListId,
       selectedRouteId,
     });
-  }, [editing, tenant?.id, name, email, phone, document, address, defaultPriceListId, selectedRouteId]);
+  }, [editing, hasDraftData, tenant?.id, name, email, phone, document, address, defaultPriceListId, selectedRouteId]);
 
   const handleClearDraft = () => {
     setName('');
@@ -112,7 +123,11 @@ export default function ClientFormModal({
   useEffect(() => {
     api.get<Array<{ id: string; name: string; adjustmentPct: string | number }>>('/price-lists')
       .then(({ data }) => {
-        if (Array.isArray(data)) setPriceLists(data);
+        if (Array.isArray(data)) {
+          setPriceLists(data);
+          // Si la última lista recordada ya no existe, limpiar selección para evitar ID huérfano
+          setDefaultPriceListId((prev) => (prev && !data.some((pl) => pl.id === prev) ? '' : prev));
+        }
       })
       .catch(() => {});
   }, []);
@@ -169,6 +184,13 @@ export default function ClientFormModal({
         defaultPriceListId: defaultPriceListId || null,
         ...(routesEnabled ? { tags: nextTags } : {}),
       };
+      // Recordar la última lista de precios elegida para agilizar la creación de próximos clientes
+      try {
+        if (defaultPriceListId) localStorage.setItem(lastPriceListStorageKey, defaultPriceListId);
+        else localStorage.removeItem(lastPriceListStorageKey);
+      } catch {
+        /* ignore */
+      }
 
       const attachToRouteIfNeeded = async (savedClientId: string) => {
         if (!chosenRoute || !isAdmin) return;

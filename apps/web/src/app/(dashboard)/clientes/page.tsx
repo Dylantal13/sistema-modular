@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { UserRound, Search, Plus, MapPin, ChevronLeft, ChevronRight, Pencil, Trash2, Loader2, Award, Gift, History, Upload, ShoppingBag, Route as RouteIcon, AlertTriangle } from 'lucide-react';
+import { UserRound, Search, Plus, MapPin, Pencil, Trash2, Loader2, Award, Gift, History, Upload, ShoppingBag, Route as RouteIcon, AlertTriangle, Layers, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { toast } from 'sonner';
@@ -35,12 +35,18 @@ interface Client {
 }
 
 export default function ClientsPage() {
-  const { subscription, tenant } = useAuth();
+  const { subscription, tenant, user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const routesEnabled = Boolean(subscription?.hasRoutes && !(tenant?.disabledModules ?? []).includes('hasRoutes'));
   const { pushAction } = useUndoRedo();
   const [clients, setClients] = useState<Client[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [unassignedPriceListCount, setUnassignedPriceListCount] = useState(0);
+  const [priceLists, setPriceLists] = useState<Array<{ id: string; name: string; adjustmentPct: string | number }>>([]);
+  const [bulkPriceListId, setBulkPriceListId] = useState('');
+  const [applyingBulkList, setApplyingBulkList] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(20);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
@@ -90,22 +96,58 @@ export default function ClientsPage() {
       .catch(() => {});
   }, [routesEnabled]);
 
-  const fetchClients = useCallback(async () => {
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get<Array<{ id: string; name: string; adjustmentPct: string | number }>>('/price-lists')
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setPriceLists(data);
+          if (data.length > 0) setBulkPriceListId((prev) => prev || data[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [isAdmin]);
+
+  const fetchClients = useCallback(async (customLimit?: number) => {
+    const reqLimit = customLimit ?? visibleLimit;
     if (!hasLoadedRef.current) setLoading(true);
+    else if (customLimit && customLimit > visibleLimit) setLoadingMore(true);
     try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      const params = new URLSearchParams({ page: '1', limit: String(reqLimit) });
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (routeFilter) params.set('routeId', routeFilter);
       const { data } = await api.get(`/clients?${params}`, { headers: { 'x-no-cache': '1' } });
       setClients(data.clients);
       setTotal(data.total);
+      if (typeof data.unassignedPriceListCount === 'number') {
+        setUnassignedPriceListCount(data.unassignedPriceListCount);
+      }
       if (data.loyalty) setLoyaltyMeta(data.loyalty);
       hasLoadedRef.current = true;
     } catch { toast.error('Error al cargar clientes'); }
-    finally { setLoading(false); }
-  }, [page, debouncedSearch, routeFilter]);
+    finally { setLoading(false); setLoadingMore(false); }
+  }, [visibleLimit, debouncedSearch, routeFilter]);
 
   useEffect(() => { fetchClients(); }, [fetchClients]);
+
+  const handleBulkAssignPriceList = async () => {
+    if (!bulkPriceListId) {
+      toast.warning('Elegí una lista de precios');
+      return;
+    }
+    setApplyingBulkList(true);
+    try {
+      const { data } = await api.post<{ updated: number; priceListName: string }>('/clients/bulk-assign-price-list', {
+        priceListId: bulkPriceListId,
+      });
+      toast.success(`Lista "${data.priceListName}" aplicada a ${data.updated} ${data.updated === 1 ? 'cliente' : 'clientes'} sin lista`);
+      await fetchClients();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo aplicar la lista de precios');
+    } finally {
+      setApplyingBulkList(false);
+    }
+  };
 
   const openEdit = (c: Client) => {
     setEditing(c);
@@ -138,7 +180,7 @@ export default function ClientsPage() {
     }
   };
 
-  const totalPages = Math.ceil(total / 20);
+  const hasMoreClients = clients.length < total;
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
@@ -180,7 +222,7 @@ export default function ClientsPage() {
         <div className="flex-1 min-w-0">
           <MarqueeInput
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => { setSearch(e.target.value); setVisibleLimit(20); }}
             leftIcon={<Search className="w-4 h-4 text-ivory/30" />}
             placeholder="Buscar por nombre, código, teléfono, email o documento..."
             className="py-2.5 bg-navy-light border border-gold/15 rounded-xl text-sm text-ivory focus:outline-none focus:border-gold/50"
@@ -200,7 +242,7 @@ export default function ClientsPage() {
                   <button
                     key={opt.value || 'ALL'}
                     type="button"
-                    onClick={() => { setRouteFilter(opt.value); setPage(1); }}
+                    onClick={() => { setRouteFilter(opt.value); setVisibleLimit(20); }}
                     className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-gold text-navy border-gold font-bold'
@@ -217,7 +259,7 @@ export default function ClientsPage() {
             <div className="hidden sm:block sm:w-64 shrink-0">
               <CustomSelect
                 value={routeFilter}
-                onChange={(v) => { setRouteFilter(v); setPage(1); }}
+                onChange={(v) => { setRouteFilter(v); setVisibleLimit(20); }}
                 options={[
                   { value: '', label: 'Todas las rutas / zonas' },
                   { value: 'UNASSIGNED', label: 'Sin ruta asignada' },
@@ -229,6 +271,41 @@ export default function ClientsPage() {
           </>
         )}
       </div>
+
+      {/* Asignación rápida de Lista de Precios a todos los clientes sin lista */}
+      {isAdmin && unassignedPriceListCount > 0 && priceLists.length > 0 && (
+        <div className="rounded-xl bg-gold/10 border border-gold/25 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Layers className="w-4 h-4 text-gold shrink-0" />
+            <p className="text-xs font-semibold text-ivory">
+              Hay <strong className="text-gold">{unassignedPriceListCount}</strong> {unassignedPriceListCount === 1 ? 'cliente sin lista de precios' : 'clientes sin lista de precios'}. Asigná una a todos de una vez:
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="w-48 sm:w-52">
+              <CustomSelect
+                value={bulkPriceListId}
+                onChange={setBulkPriceListId}
+                options={priceLists.map((pl) => {
+                  const pct = Number(pl.adjustmentPct || 0);
+                  const pctTag = pct > 0 ? ` (+${pct}%)` : pct < 0 ? ` (${pct}%)` : '';
+                  return { value: pl.id, label: `${pl.name}${pctTag}` };
+                })}
+                buttonClassName="!py-1.5 !px-2.5 !text-xs !rounded-lg !border-ivory/20"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={applyingBulkList || !bulkPriceListId}
+              onClick={() => void handleBulkAssignPriceList()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50 whitespace-nowrap"
+            >
+              {applyingBulkList ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+              <span>Aplicar a todos</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <ClientFormModal
@@ -547,19 +624,35 @@ export default function ClientsPage() {
             </tbody>
           </table>
         </div>
-        {totalPages > 1 && (
-          <div className="px-5 py-3 border-t border-gold/5 flex items-center justify-between">
-            <span className="text-xs text-ivory/30">Página {page} de {totalPages}</span>
-            <div className="flex gap-1">
-              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}
-                className="p-2 rounded-lg border border-gold/15 text-ivory/50 hover:text-ivory disabled:opacity-30">
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages}
-                className="p-2 rounded-lg border border-gold/15 text-ivory/50 hover:text-ivory disabled:opacity-30">
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+        {total > 0 && (
+          <div className="px-4 sm:px-5 py-3 border-t border-ivory/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <span className="text-xs text-ivory/55 tabular-nums">
+              Mostrando <strong className="text-ivory">{clients.length}</strong> de <strong className="text-ivory">{total}</strong> {total === 1 ? 'cliente' : 'clientes'}
+            </span>
+            {hasMoreClients && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => {
+                    const next = Math.min(total, visibleLimit + 30);
+                    setVisibleLimit(next);
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory disabled:opacity-50 transition-colors"
+                >
+                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />}
+                  Ver más
+                </button>
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={() => setVisibleLimit(Math.min(500, Math.max(total, visibleLimit)))}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold disabled:opacity-50 transition-colors"
+                >
+                  Ver todos ({total})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

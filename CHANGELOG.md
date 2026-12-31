@@ -45,6 +45,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(clientes): Ver más / Ver todos en una sola lista, recordar última lista de precios y asignación masiva a clientes sin lista` (13:22) — Alta y gestión ágil de clientes
+- **API Clientes (`apps/api/src/routes/clients.routes.ts`):**
+  - Ampliado el límite de `GET /api/clients` de `50` a `500` y agregado `unassignedPriceListCount` en la respuesta.
+  - Nuevo endpoint `POST /api/clients/bulk-assign-price-list` (solo Admin) para asignar una lista de precios habitual a todos los clientes activos que aún no tienen lista asignada.
+- **Clientes y Modal de Alta (`apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/components/clients/ClientFormModal.tsx`):**
+  - Reemplazada la paginación `< >` por `Mostrando X de Y clientes` con botones **Ver más** y **Ver todos** en la misma vista.
+  - Recordado automático en `localStorage` de la última Lista de Precios habitual elegida al crear clientes.
+  - Barra rápida en Clientes para asignar en 1 clic una lista de precios a todos los clientes que todavía no tienen una asignada.
+- **Archivos:** `apps/api/src/routes/clients.routes.ts`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `apps/web/src/components/clients/ClientFormModal.tsx`, `CHANGELOG.md`.
+
 ### `chore(db): migración para eliminar ventas en $0 sin CAE y sus intentos fallidos en cola ARCA` (13:05) — Limpieza definitiva de ventas $0 previas
 - **Migración SQL (`packages/database/prisma/migrations/20261231130500_cleanup_zero_total_sales/migration.sql`):** elimina automáticamente al desplegar todas las ventas en `$0` sin CAE (`sales.total <= 0 AND cae IS NULL`), junto con sus registros relacionados en `billing_queue_items`, `sale_documents`, `sale_payments`, `sale_items` y pedidos `$0` asociados.
 - **Archivos:** `packages/database/prisma/migrations/20261231130500_cleanup_zero_total_sales/migration.sql`, `CHANGELOG.md`.

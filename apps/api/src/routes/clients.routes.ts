@@ -110,12 +110,51 @@ router.post('/import', requireAdmin, async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/clients/bulk-assign-price-list — Asignar una lista de precios a todos los clientes activos sin lista asignada
+router.post('/bulk-assign-price-list', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId } = req.user!;
+    const { priceListId } = z.object({ priceListId: z.string().min(1) }).parse(req.body);
+
+    const list = await prisma.priceList.findFirst({
+      where: { id: priceListId, tenantId },
+      select: { id: true, name: true },
+    });
+    if (!list) {
+      res.status(404).json({ error: 'Lista de precios no encontrada.' });
+      return;
+    }
+
+    const result = await prisma.client.updateMany({
+      where: { tenantId, isActive: true, deletedAt: null, defaultPriceListId: null },
+      data: { defaultPriceListId: list.id },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId,
+        action: 'UPDATE',
+        entity: 'Client',
+        entityId: tenantId,
+        newValues: { bulkAssignPriceListId: list.id, priceListName: list.name, updated: result.count } as object,
+      } as any,
+    });
+
+    res.json({ updated: result.count, priceListName: list.name });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Lista de precios inválida' }); return; }
+    console.error('[POST /api/clients/bulk-assign-price-list]', err);
+    res.status(500).json({ error: 'No se pudo asignar la lista de precios' });
+  }
+});
+
 // GET /api/clients — listar clientes con búsqueda y paginación
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(50, parseInt(req.query.limit as string) || 20);
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit as string) || 20));
     const search = (req.query.search as string) || '';
     const active = req.query.active as string;
     const routeId = typeof req.query.routeId === 'string' ? req.query.routeId.trim() : '';
@@ -180,13 +219,16 @@ router.get('/', async (req: Request, res: Response) => {
     }
     if (andFilters.length > 0) where.AND = andFilters;
 
-    const [clients, total, loyaltyCfg] = await Promise.all([
+    const [clients, total, unassignedPriceListCount, loyaltyCfg] = await Promise.all([
       prisma.client.findMany({
         where, skip: (page - 1) * limit, take: limit,
         orderBy: { name: 'asc' },
         include: { creditAccount: { select: { id: true, limit: true, balance: true, isActive: true } } },
       }),
       prisma.client.count({ where }),
+      prisma.client.count({
+        where: { tenantId, isActive: true, deletedAt: null, defaultPriceListId: null },
+      }),
       getTenantLoyaltyConfig(tenantId),
     ]);
 
@@ -241,6 +283,7 @@ router.get('/', async (req: Request, res: Response) => {
     res.json({
       clients: enrichedClients,
       total,
+      unassignedPriceListCount,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
