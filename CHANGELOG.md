@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(ui): detectar desbordes leves (> 0.5px) y carga de fuentes en MarqueeText` (12:57) — Desplazamiento suave también cuando se corta por pocos píxeles
+- **MarqueeText (`apps/web/src/components/ui/MarqueeText.tsx`):** bajado el umbral de activación de `> 3px` a `> 0.5px` comparando `getBoundingClientRect()` y `scrollWidth`, observando también `inner` y `document.fonts.ready` para que textos apenas cortados (como *"Todos los proveedores"*) se desplacen lateralmente de forma fluida.
+- **Archivos:** `apps/web/src/components/ui/MarqueeText.tsx`, `CHANGELOG.md`.
+
 ### `fix(billing,inventario): banner ARCA con MarqueeText + ID de pedido/venta, bloqueo de facturación en $0 y unidad Pieza única` (12:55) — Anti-errores ARCA y UI mobile prolija
 - **Alerta ARCA (`apps/api/src/services/health-alerts.service.ts`, `apps/web/src/components/layout/OperationalHealthBanner.tsx`):** el banner superior ahora incluye el `#Pedido` / `#Venta` afectado y el motivo real del fallo ARCA, y usa `MarqueeText` para desplazarse suavemente en mobile sin cortarse en `...`.
 - **Bloqueo de facturación en `$0` (`apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`):** impide emitir Factura ARCA o Factura Interna sobre ventas con `total <= 0` (backend `400` + opción deshabilitada en frontend) y ajusta las pestañas mobile de Facturación para que no se corte `Config.`.

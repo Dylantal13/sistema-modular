@@ -25,17 +25,23 @@ export const MarqueeText = memo(function MarqueeText({ text, className, innerCla
     if (!outer || !inner) return;
 
     const measure = () => {
-      const diff = inner.scrollWidth - outer.clientWidth;
-      setShiftPx(diff > 3 ? diff + 8 : 0);
+      const rectDiff = inner.getBoundingClientRect().width - outer.getBoundingClientRect().width;
+      const scrollDiff = inner.scrollWidth - outer.clientWidth;
+      const diff = Math.max(rectDiff, scrollDiff);
+      setShiftPx(diff > 0.5 ? Math.ceil(diff) + 10 : 0);
     };
 
     measure();
     const raf = requestAnimationFrame(measure);
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(measure).catch(() => {});
+    }
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(measure);
       ro.observe(outer);
+      ro.observe(inner);
     }
     window.addEventListener('resize', measure);
 
