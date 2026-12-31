@@ -612,7 +612,8 @@ export default function RouteLogisticsModal({
       toast.warning('No hay pedidos en esta ruta para generar etiquetas');
       return;
     }
-    const labels = data.orders.map(renderOrderLabelHtml).join('');
+    const cutLine = `<div style="display:flex;align-items:center;gap:6px;margin:10px 0;color:#666;font-size:11px;page-break-inside:avoid;"><span>✂</span><div style="flex:1;border-top:1.5px dashed #555;"></div><span>✂</span></div>`;
+    const labels = data.orders.map(renderOrderLabelHtml).join(cutLine);
     printHtml(`Etiquetas de Bandeja / Caja — ${routeName}`, labels);
   };
 
