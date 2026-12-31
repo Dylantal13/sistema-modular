@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(pedidos): usar unidad (u) en lugar de cj/pack en la Hoja de Ruta de ejemplo` (14:02) — Unidades consistentes en el modelo de ejemplo
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** corregidas las unidades de ejemplo en la Hoja de Ruta de muestra (`1 cj` y `2 pack` → `1 u` y `2 u`).
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pedidos): mostrar precio /kg y total "A definir al pesar" en piezas sin pesar + Hoja de Ruta de ejemplo en desplegable de hoja` (13:38) — Montos claros antes de pesar y modelo de Hoja de Ruta
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
   - Para piezas pesables todavía sin pesar en Depósito, cada ítem muestra **`X pz <Producto> · $ precio/kg (sin pesar)`** (el precio `/kg` de la lista del cliente, sin multiplicarlo por piezas) y el total muestra **`A definir al pesar`** (o **`Total estimado`** con no pesables + `+ pesables`), bloqueando **Cobrar** y **Prefactura / ARCA** hasta cargar el peso real.

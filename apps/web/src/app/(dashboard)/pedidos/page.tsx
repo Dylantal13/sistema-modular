@@ -1191,7 +1191,7 @@ export default function MonitorPedidosPage() {
         items: [
           { name: 'Jamón Cocido Natural', loc: 'Cámara', qty: '2 pz', weight: '7.60 kg', sub: '$ 53.200' },
           { name: 'Queso Sardo Estacionado', loc: 'Cámara', qty: '3 pz', weight: '9.15 kg', sub: '$ 73.200' },
-          { name: 'Manteca 200g x Caja (12 u)', loc: 'Cámara', qty: '1 cj', weight: '—', sub: '$ 28.800' },
+          { name: 'Manteca 200g x Caja (12 u)', loc: 'Cámara', qty: '1 u', weight: '—', sub: '$ 28.800' },
           { name: 'Aceitunas Verdes x 2 kg', loc: 'Secos', qty: '2 u', weight: '—', sub: '$ 15.600' },
         ],
         total: '$ 170.800',
@@ -1218,7 +1218,7 @@ export default function MonitorPedidosPage() {
         debt: 0,
         items: [
           { name: 'Cremoso Tradicional Paulina', loc: 'Cámara', qty: '1 pz', weight: '4.20 kg', sub: '$ 22.680' },
-          { name: 'Yogur Bebible 1L (pack x6)', loc: 'Cámara', qty: '2 pack', weight: '—', sub: '$ 19.200' },
+          { name: 'Yogur Bebible 1L (pack x6)', loc: 'Cámara', qty: '2 u', weight: '—', sub: '$ 19.200' },
         ],
         total: '$ 41.880',
       },
