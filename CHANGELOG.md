@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(clientes): filtro de zonas/rutas en mobile como chips de selección rápida` (00:40) — Selección en 1 toque en celular
+- **Clientes (`apps/web/src/app/(dashboard)/clientes/page.tsx`):** en mobile (`< sm`), el filtro por ruta/zona ahora se muestra como chips horizontales scrolleables de selección rápida (`Todas`, `Sin ruta` y cada zona) en lugar de desplegable; en desktop se mantiene `CustomSelect`.
+- **Archivos:** `apps/web/src/app/(dashboard)/clientes/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(deposito,rutas,pedidos,clientes): Lotes numerados de Hojas de Depósito, roles por ruta, vista simplificada para empleados, hoja de ruta imprimible/adjuntable y fix filtro de zonas` (00:35) — Flujo completo por lotes sin mezclar pedidos
 - **Base de datos y migración (`packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231003000_deposit_batches_and_route_roles/migration.sql`):**
   - Nuevo modelo `DepositBatch` (`batchNumber` correlativo `#1`, `#2`..., estado `OPEN` | `DISPATCHED` | `CLOSED`, y archivo adjunto opcional `completedSheetUrl` / `completedSheetName` / `completedSheetMime`).

@@ -187,18 +187,46 @@ export default function ClientsPage() {
           />
         </div>
         {routesEnabled && (
-          <div className="w-full sm:w-64 shrink-0">
-            <CustomSelect
-              value={routeFilter}
-              onChange={(v) => { setRouteFilter(v); setPage(1); }}
-              options={[
-                { value: '', label: 'Todas las rutas / zonas' },
-                { value: 'UNASSIGNED', label: 'Sin ruta asignada' },
+          <>
+            {/* Mobile: pills de selección rápida con 1 toque */}
+            <div className="sm:hidden flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
+              {([
+                { value: '', label: 'Todas' },
+                { value: 'UNASSIGNED', label: 'Sin ruta' },
                 ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
-              ]}
-              buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !bg-navy-light !border-gold/15"
-            />
-          </div>
+              ]).map((opt) => {
+                const active = routeFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value || 'ALL'}
+                    type="button"
+                    onClick={() => { setRouteFilter(opt.value); setPage(1); }}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-gold text-navy border-gold font-bold'
+                        : 'bg-navy-light border-ivory/15 text-ivory/75 hover:border-gold/35'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop: selector desplegable */}
+            <div className="hidden sm:block sm:w-64 shrink-0">
+              <CustomSelect
+                value={routeFilter}
+                onChange={(v) => { setRouteFilter(v); setPage(1); }}
+                options={[
+                  { value: '', label: 'Todas las rutas / zonas' },
+                  { value: 'UNASSIGNED', label: 'Sin ruta asignada' },
+                  ...availableRoutes.map((r) => ({ value: r.id, label: r.name })),
+                ]}
+                buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !bg-navy-light !border-gold/15"
+              />
+            </div>
+          </>
         )}
       </div>
 
