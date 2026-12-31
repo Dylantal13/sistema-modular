@@ -74,13 +74,16 @@ export async function notifyCriticalError(key: string, summary: string, details?
 export async function getTenantOperationalAlerts(tenantId: string): Promise<OperationalAlert[]> {
   const alerts: OperationalAlert[] = [];
 
-  const [tenant, failedArcaCount, overduePurchasesCount, afipCfg] = await Promise.all([
+  const [tenant, failedArcaItems, overduePurchasesCount, afipCfg] = await Promise.all([
     prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { whatsappEverConnected: true, orderNotifyWhatsappEnabled: true },
     }),
-    prisma.billingQueueItem.count({
+    prisma.billingQueueItem.findMany({
       where: { tenantId, status: 'failed' },
+      select: { id: true, saleId: true, lastError: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
     }),
     prisma.purchase.count({
       where: {
@@ -111,13 +114,31 @@ export async function getTenantOperationalAlerts(tenantId: string): Promise<Oper
     });
   }
 
-  if (failedArcaCount > 0) {
+  if (failedArcaItems.length > 0) {
+    const failedSaleIds = Array.from(new Set(failedArcaItems.map((i) => i.saleId).filter(Boolean)));
+    const linkedOrders = failedSaleIds.length > 0
+      ? await prisma.menuOrder.findMany({
+          where: { tenantId, saleId: { in: failedSaleIds } },
+          select: { saleId: true, orderNumber: true },
+        })
+      : [];
+    const orderNumBySale = new Map<string, number>();
+    for (const o of linkedOrders) {
+      if (o.saleId) orderNumBySale.set(o.saleId, o.orderNumber);
+    }
+    const refs = failedArcaItems.slice(0, 3).map((item) => {
+      const shortSale = `#${item.saleId.slice(-7).toUpperCase()}`;
+      const ordNum = orderNumBySale.get(item.saleId);
+      return ordNum ? `Pedido #${ordNum} (${shortSale})` : `Venta ${shortSale}`;
+    });
+    const firstReason = failedArcaItems[0]?.lastError?.trim();
+    const extraCount = failedArcaItems.length > 3 ? ` y ${failedArcaItems.length - 3} más` : '';
     alerts.push({
       id: 'arca-failed',
       severity: 'error',
       code: 'ARCA_QUEUE_FAILED',
-      title: `${failedArcaCount} comprobante${failedArcaCount === 1 ? '' : 's'} ARCA con error`,
-      message: 'Hay facturas pendientes que no pudieron obtener CAE. Revisá la cola de facturación.',
+      title: `${failedArcaItems.length} comprobante${failedArcaItems.length === 1 ? '' : 's'} ARCA con error`,
+      message: `${refs.join(', ')}${extraCount}${firstReason ? ` — ${firstReason}` : ' — No se pudo obtener CAE. Revisá la cola de facturación.'}`,
       href: '/billing',
     });
   }

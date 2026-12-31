@@ -1302,8 +1302,8 @@ export default function BillingPage() {
       <div className="border-b border-ivory/10 flex items-center gap-1 overflow-x-auto no-scrollbar">
         {([
           { id: 'docs',   short: 'Comprobantes',    label: 'Comprobantes y ARCA',         icon: Receipt },
-          { id: 'fiscal', short: 'Posición Fiscal', label: 'Posición Fiscal e Impuestos', icon: Calculator },
-          { id: 'config', short: 'Config. Fiscal',  label: 'Configuración Fiscal',        icon: SlidersHorizontal },
+          { id: 'fiscal', short: 'Pos. Fiscal',     label: 'Posición Fiscal e Impuestos', icon: Calculator },
+          { id: 'config', short: 'Config.',         label: 'Configuración Fiscal',        icon: SlidersHorizontal },
         ] as const).map((t) => {
           const active = billingTab === t.id;
           return (
@@ -1746,14 +1746,20 @@ export default function BillingPage() {
                         options={[
                           {
                             value: 'AFIP',
-                            label: afipMeta.verified
-                              ? (afipDocs.length > 0 ? 'Nueva Factura ARCA (A/B/C)' : 'Factura ARCA (A/B/C)')
-                              : 'Factura ARCA (configurar primero)',
-                            disabled: !afipMeta.verified,
+                            label: !(Number(sale.total) > 0)
+                              ? 'Factura ARCA (importe $0 no facturable)'
+                              : afipMeta.verified
+                                ? (afipDocs.length > 0 ? 'Nueva Factura ARCA (A/B/C)' : 'Factura ARCA (A/B/C)')
+                                : 'Factura ARCA (configurar primero)',
+                            disabled: !afipMeta.verified || !(Number(sale.total) > 0),
                           },
                           { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
                           { value: 'REMITO', label: 'Remito' },
-                          { value: 'MANUAL', label: 'Factura Interna' },
+                          {
+                            value: 'MANUAL',
+                            label: !(Number(sale.total) > 0) ? 'Factura Interna ($0 no facturable)' : 'Factura Interna',
+                            disabled: !(Number(sale.total) > 0),
+                          },
                         ]}
                         buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
                       />
@@ -1977,14 +1983,20 @@ export default function BillingPage() {
                               options={[
                                 {
                                   value: 'AFIP',
-                                  label: afipMeta.verified
-                                    ? (afipDocs.length > 0 ? 'Nueva Factura ARCA' : 'Factura ARCA (A/B/C)')
-                                    : 'Factura ARCA (sin configurar)',
-                                  disabled: !afipMeta.verified,
+                                  label: !(Number(sale.total) > 0)
+                                    ? 'Factura ARCA ($0 no facturable)'
+                                    : afipMeta.verified
+                                      ? (afipDocs.length > 0 ? 'Nueva Factura ARCA' : 'Factura ARCA (A/B/C)')
+                                      : 'Factura ARCA (sin configurar)',
+                                  disabled: !afipMeta.verified || !(Number(sale.total) > 0),
                                 },
                                 { value: 'PROFORMA', label: 'Proforma / Presupuesto' },
                                 { value: 'REMITO', label: 'Remito' },
-                                { value: 'MANUAL', label: 'Factura Interna' },
+                                {
+                                  value: 'MANUAL',
+                                  label: !(Number(sale.total) > 0) ? 'Factura Interna ($0)' : 'Factura Interna',
+                                  disabled: !(Number(sale.total) > 0),
+                                },
                               ]}
                               buttonClassName="!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
                             />

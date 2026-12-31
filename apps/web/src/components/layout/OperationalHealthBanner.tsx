@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, X, ArrowRight } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 
 interface OperationalAlert {
   id: string;
@@ -55,10 +56,11 @@ export default function OperationalHealthBanner() {
           : 'bg-amber-500/10 border-amber-500/25 text-amber-200'
       }`}
     >
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-        <span className="font-semibold shrink-0">{first.title}:</span>
-        <span className="truncate opacity-85">{first.message}</span>
+        <div className="min-w-0 flex-1">
+          <MarqueeText text={`${first.title}: ${first.message}`} className="font-semibold" />
+        </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
         <Link

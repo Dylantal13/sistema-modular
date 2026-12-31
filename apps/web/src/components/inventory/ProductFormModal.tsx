@@ -463,13 +463,11 @@ export default function ProductFormModal({
                             onChange={handleUnitChange}
                             options={(() => {
                               const uOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'u');
-                              const pzOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'pz');
                               const kgOpt = PRODUCT_UNIT_OPTIONS.find((o) => o.value === 'kg');
                               const rest = PRODUCT_UNIT_OPTIONS.filter((o) => o.value !== 'kg' && o.value !== 'u' && o.value !== 'pz');
                               return [
                                 ...(uOpt ? [{ value: uOpt.value, label: uOpt.label }] : []),
-                                ...(pzOpt ? [{ value: pzOpt.value, label: pzOpt.label }] : []),
-                                { value: 'piece_kg', label: 'Pieza pesable (precio /kg)' },
+                                { value: 'piece_kg', label: 'Pieza' },
                                 ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
                                 ...rest.map((o) => ({ value: o.value, label: o.label })),
                               ];

@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(billing,inventario): banner ARCA con MarqueeText + ID de pedido/venta, bloqueo de facturación en $0 y unidad Pieza única` (12:55) — Anti-errores ARCA y UI mobile prolija
+- **Alerta ARCA (`apps/api/src/services/health-alerts.service.ts`, `apps/web/src/components/layout/OperationalHealthBanner.tsx`):** el banner superior ahora incluye el `#Pedido` / `#Venta` afectado y el motivo real del fallo ARCA, y usa `MarqueeText` para desplazarse suavemente en mobile sin cortarse en `...`.
+- **Bloqueo de facturación en `$0` (`apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`):** impide emitir Factura ARCA o Factura Interna sobre ventas con `total <= 0` (backend `400` + opción deshabilitada en frontend) y ajusta las pestañas mobile de Facturación para que no se corte `Config.`.
+- **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`):** eliminada la opción duplicada `Pieza (pz)` del selector de unidad, dejando una única opción **`Pieza`**.
+- **Archivos:** `apps/api/src/services/health-alerts.service.ts`, `apps/web/src/components/layout/OperationalHealthBanner.tsx`, `apps/api/src/routes/billing.routes.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(deposito,pedidos,inventario): venta directa por piezas pesables con sumador pieza por pieza en Hoja de Pesables y sin peso aproximado` (12:15) — Flujo real de piezas pesables
 - **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`):** renombrada la opción a **"Pieza pesable (precio /kg)"** y eliminado el campo/validación de peso aproximado por pieza (el stock se descuenta siempre en piezas exactas).
 - **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** eliminado el selector `Piezas | Kg` (siempre se pide en piezas) y el bloqueo de peso aproximado; se mantiene el bloqueo y acceso directo a Lista de Precios cuando el precio `/kg` es `$0`.

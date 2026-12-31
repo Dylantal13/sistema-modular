@@ -228,6 +228,10 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
+    if (!(Number(sale.total) > 0)) {
+      res.status(400).json({ error: 'No se puede emitir una factura ARCA con importe $0.' });
+      return;
+    }
 
     // Idempotencia fiscal: impedir doble emisión ARCA sobre una misma venta
     const existingArcaDoc = await prisma.saleDocument.findFirst({
@@ -600,6 +604,10 @@ router.post('/remito/:saleId', async (req: Request, res: Response) => {
       include: { items: { include: { product: { select: { name: true, sku: true } } } }, user: { select: { name: true } } },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
+    if (!(Number(sale.total) > 0)) {
+      res.status(400).json({ error: 'No se puede emitir una factura interna con importe $0.' });
+      return;
+    }
 
     const { recipientName, recipientDoc } = recipientSchema.parse(req.body);
     const docNumber = await nextDocNumber(tenantId, 'REMITO');
@@ -637,6 +645,10 @@ router.post('/manual/:saleId', async (req: Request, res: Response) => {
       include: { items: { include: { product: { select: { name: true, sku: true } } } }, user: { select: { name: true } } },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
+    if (!(Number(sale.total) > 0)) {
+      res.status(400).json({ error: 'No se puede emitir una factura interna con importe $0.' });
+      return;
+    }
 
     const { recipientName, recipientDoc } = recipientSchema.parse(req.body);
     const docNumber = await nextDocNumber(tenantId, 'MANUAL');
