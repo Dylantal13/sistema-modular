@@ -328,7 +328,7 @@ export default function ClientFormModal({
                     { value: '', label: 'Sin ruta asignada' },
                     ...routesList.map((r) => ({
                       value: r.id,
-                      label: `${r.name}${r.isTemplate ? ' (Plantilla)' : ''}`,
+                      label: r.name,
                     })),
                   ]}
                   buttonClassName="!py-2.5 !px-3 !text-sm !rounded-xl !border-gold/20 !bg-navy"

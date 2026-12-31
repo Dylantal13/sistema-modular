@@ -899,21 +899,6 @@ export default function RutasPage() {
                 </div>
               )}
 
-              {priceLists.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Lista de precios sugerida (opcional)</label>
-                  <CustomSelect
-                    value={newPriceListId}
-                    onChange={setNewPriceListId}
-                    options={[
-                      { value: '', label: 'Precio base' },
-                      ...priceLists.map((pl) => ({ value: pl.id, label: pl.name })),
-                    ]}
-                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                  />
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-semibold text-ivory/75 mb-1">Notas (opcional)</label>
                 <input

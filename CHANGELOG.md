@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(rutas,clientes): quitar sufijo "(Plantilla)" y campo "Lista de precios sugerida" al crear rutas` (22:14) — Limpieza en selector y creación de rutas
+- **Clientes (`apps/web/src/components/clients/ClientFormModal.tsx`):** eliminado el sufijo `(Plantilla)` en las opciones de rutas.
+- **Rutas (`apps/web/src/app/(dashboard)/rutas/page.tsx`):** quitado el selector `Lista de precios sugerida (opcional)` del modal de crear/editar ruta.
+- **Archivos:** `apps/web/src/components/clients/ClientFormModal.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(billing): agregar opción "Probar Proforma" en Herramientas de Facturación ARCA` (22:08) — Muestra PDF de Proforma en tamaño exacto
 - **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** agregada la opción **"Probar Proforma"** dentro del menú **Herramientas**, generando un PDF de muestra en el tamaño de papel configurado (`58mm`, `80mm` o `A4`) sin validez fiscal.
 - **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
