@@ -141,10 +141,77 @@ router.get('/public/:token', async (req: Request, res: Response) => {
         totalSoldRevenue,
       },
       items,
+      purchases: purchases.map((p) => ({
+        id: p.id,
+        purchaseDate: p.purchaseDate.toISOString(),
+        createdAt: p.createdAt.toISOString(),
+        invoiceNumber: p.invoiceNumber ?? null,
+        total: Number(p.total),
+        paymentStatus: p.paymentStatus,
+        notes: p.notes ?? null,
+        supplierConfirmedAt: p.supplierConfirmedAt ? p.supplierConfirmedAt.toISOString() : null,
+        items: p.items.map((it) => ({
+          id: it.id,
+          productId: it.productId,
+          name: it.product?.name ?? 'Producto',
+          unit: it.product?.unit ?? 'u',
+          quantity: Number(it.quantity),
+          unitCost: Number(it.unitCost),
+          subtotal: Number(it.subtotal),
+        })),
+      })),
     });
   } catch (err) {
     console.error('[GET /api/suppliers/public/:token]', err);
     res.status(500).json({ error: 'Error al cargar el portal del proveedor' });
+  }
+});
+
+// ── POST /api/suppliers/public/:token/purchases/:purchaseId/confirm — Confirmación interna del proveedor (solo control propio) ──
+router.post('/public/:token/purchases/:purchaseId/confirm', async (req: Request, res: Response) => {
+  try {
+    const token = String(req.params.token || '').trim();
+    if (!token || token.length < 8) { res.status(404).json({ error: 'Portal no encontrado' }); return; }
+
+    const supplier = await prisma.supplier.findFirst({
+      where: { portalToken: token, portalEnabled: true, deletedAt: null },
+      select: { id: true, tenantId: true, portalPinHash: true },
+    });
+    if (!supplier) { res.status(404).json({ error: 'Enlace inválido o portal desactivado' }); return; }
+
+    if (supplier.portalPinHash) {
+      const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+      if (!pin || hashPortalPin(pin) !== supplier.portalPinHash) {
+        res.status(401).json({ pinRequired: true, error: 'PIN incorrecto' });
+        return;
+      }
+    }
+
+    const purchase = await prisma.purchase.findFirst({
+      where: {
+        id: req.params.purchaseId,
+        tenantId: supplier.tenantId,
+        supplierId: supplier.id,
+        deletedAt: null,
+      },
+      select: { id: true, supplierConfirmedAt: true },
+    });
+    if (!purchase) { res.status(404).json({ error: 'Registro no encontrado' }); return; }
+
+    const confirmed = typeof req.body?.confirmed === 'boolean' ? req.body.confirmed : !purchase.supplierConfirmedAt;
+    const nextConfirmedAt = confirmed ? new Date() : null;
+    await prisma.purchase.update({
+      where: { id: purchase.id },
+      data: { supplierConfirmedAt: nextConfirmedAt },
+    });
+
+    res.json({
+      id: purchase.id,
+      supplierConfirmedAt: nextConfirmedAt ? nextConfirmedAt.toISOString() : null,
+    });
+  } catch (err) {
+    console.error('[POST /api/suppliers/public/:token/purchases/:purchaseId/confirm]', err);
+    res.status(500).json({ error: 'No se pudo actualizar la confirmación' });
   }
 });
 

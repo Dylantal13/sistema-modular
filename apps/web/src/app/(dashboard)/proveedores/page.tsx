@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle, Link2, Copy } from 'lucide-react';
+import { Truck, Plus, Pencil, Trash2, X, Check, Phone, Mail, MapPin, History, ShoppingBag, CalendarDays, ChevronDown, ChevronUp, Loader2, Wallet, Upload, MessageCircle, Link2, Copy, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/context/AuthContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import SupplierAccountModal from '@/components/suppliers/SupplierAccountModal';
@@ -89,6 +90,33 @@ export default function ProveedoresPage() {
       }
     } catch {
       toast.error('No se pudo activar el portal del proveedor');
+    } finally {
+      setPortalBusyId(null);
+    }
+  };
+
+  const handleRegeneratePortalLink = async (s: Supplier) => {
+    if (!isAdmin) return;
+    const ok = await confirmDialog({
+      title: `Regenerar link de "${s.name}"`,
+      message: 'Se generará un nuevo enlace para el portal de este proveedor y el enlace anterior dejará de funcionar de inmediato. ¿Continuar?',
+      confirmLabel: 'Regenerar link',
+    });
+    if (!ok) return;
+    setPortalBusyId(s.id);
+    try {
+      const { data } = await api.patch<{ portalToken: string }>(`/suppliers/${s.id}/portal`, {
+        portalEnabled: true,
+        rotateToken: true,
+      });
+      await load();
+      if (data?.portalToken && typeof window !== 'undefined') {
+        const url = `${window.location.origin}/proveedor/${data.portalToken}`;
+        await navigator.clipboard?.writeText(url).catch(() => {});
+        toast.success(`Nuevo link de "${s.name}" generado y copiado al portapapeles`);
+      }
+    } catch {
+      toast.error('No se pudo regenerar el link del proveedor');
     } finally {
       setPortalBusyId(null);
     }
@@ -346,6 +374,18 @@ export default function ProveedoresPage() {
                     >
                       {portalBusyId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : s.portalEnabled ? <Copy className="w-3.5 h-3.5 shrink-0" /> : <Link2 className="w-3.5 h-3.5 shrink-0" />}
                       {s.portalEnabled ? 'Copiar Portal' : 'Portal Link'}
+                    </button>
+                  )}
+                  {isAdmin && s.portalEnabled && (
+                    <button
+                      type="button"
+                      disabled={portalBusyId === s.id}
+                      onClick={() => void handleRegeneratePortalLink(s)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-white/5 hover:bg-amber-500/15 border border-ivory/15 hover:border-amber-500/35 text-ivory/75 hover:text-amber-400 transition-colors disabled:opacity-50"
+                      title="Invalidar el enlace anterior y generar un nuevo link del portal"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${portalBusyId === s.id ? 'animate-spin' : ''}`} />
+                      Regenerar link
                     </button>
                   )}
                   <button onClick={() => setAccountModalId(s.id)}

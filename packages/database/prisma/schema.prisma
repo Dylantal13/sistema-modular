@@ -704,8 +704,10 @@ model Purchase {
   /// Nombre original del archivo adjunto de la factura
   invoiceFileName String?
   /// Neto gravado e IVA discriminado (para Libro IVA Digital Compras)
-  netAmount     Decimal?  @db.Decimal(12, 2)
-  ivaAmount     Decimal?  @db.Decimal(12, 2)
+  netAmount           Decimal?  @db.Decimal(12, 2)
+  ivaAmount           Decimal?  @db.Decimal(12, 2)
+  /// Confirmación interna del proveedor desde su portal público (solo control del proveedor, no altera estados)
+  supplierConfirmedAt DateTime?
   /// Estado de pago: PAID | PARTIAL | UNPAID
   paymentStatus String    @default("PAID")
   /// Monto abonado a cuenta hasta el momento

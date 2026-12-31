@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(proveedores,pwa): bloquear zoom en web/webapp, historial de ventas y confirmación interna en Portal de Proveedores + botón Regenerar link` (15:58) — Portal de Proveedores interactivo y PWA sin zoom accidental
+- **Bloqueo de zoom (`apps/web/src/app/layout.tsx`, `apps/web/src/app/globals.css`):** configurado `maximumScale: 1, userScalable: false` en `viewport` y `touch-action: manipulation` en `html, body`.
+- **Portal de Proveedores (`packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231155500_purchase_supplier_confirmed_at/migration.sql`, `apps/api/src/routes/suppliers.routes.ts`, `apps/web/src/app/proveedor/[token]/page.tsx`):**
+  - Nueva pestaña **Historial de ventas** en el link público del proveedor mostrando todas las ventas que le hizo al negocio en el período (fecha, ítems, total, estado de pago).
+  - Botón **Confirmar / Confirmada** (`POST /api/suppliers/public/:token/purchases/:purchaseId/confirm`) para control interno exclusivo del proveedor (persiste en `purchases.supplierConfirmedAt` sin alterar nada en el panel de Proveedores/Compras).
+- **Regenerar link (`apps/web/src/app/(dashboard)/proveedores/page.tsx`):** nuevo botón **"Regenerar link"** con confirmación junto a *Copiar Portal* que rota el token (`rotateToken: true`), invalida el link anterior y copia el nuevo al portapapeles.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231155500_purchase_supplier_confirmed_at/migration.sql`, `apps/api/src/routes/suppliers.routes.ts`, `apps/web/src/app/proveedor/[token]/page.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/app/layout.tsx`, `apps/web/src/app/globals.css`, `CHANGELOG.md`.
+
 ### `feat(billing,pedidos): centralizar emisión en Facturación ARCA, bloqueo anti-duplicado y flujo Facturando... -> Ver factura` (15:30) — Emisión fiscal única y segura
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** el botón en cada pedido ahora es un acceso directo **"Facturar en ARCA"** hacia `/billing?saleId=...` (deshabilitado hasta cobrar el pedido), evitando emitir comprobantes fiscales fuera del módulo de Facturación.
 - **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):**

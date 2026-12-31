@@ -4,7 +4,7 @@ import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-import { Loader2, Download, Lock, RefreshCw, Package, Calendar, Store } from 'lucide-react';
+import { Loader2, Download, Lock, RefreshCw, Package, Calendar, Store, CheckCircle2, History, ClipboardList } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api-base';
 
 interface PortalItem {
@@ -19,6 +19,26 @@ interface PortalItem {
   soldRevenue: number;
 }
 
+interface PortalPurchase {
+  id: string;
+  purchaseDate: string;
+  createdAt: string;
+  invoiceNumber: string | null;
+  total: number;
+  paymentStatus: string;
+  notes: string | null;
+  supplierConfirmedAt: string | null;
+  items: Array<{
+    id: string;
+    productId: string;
+    name: string;
+    unit: string;
+    quantity: number;
+    unitCost: number;
+    subtotal: number;
+  }>;
+}
+
 interface PortalPayload {
   supplier: { id: string; name: string; cuit: string | null };
   store: { name: string; phone: string | null; logoUrl: string | null };
@@ -26,6 +46,7 @@ interface PortalPayload {
   period: { from: string; to: string };
   totals: { purchaseCount: number; totalCost: number; totalSoldRevenue: number };
   items: PortalItem[];
+  purchases?: PortalPurchase[];
 }
 
 const fmtARS = (n: number) =>
@@ -41,6 +62,8 @@ export default function SupplierPublicPortalPage() {
   const [pinRequired, setPinRequired] = useState(false);
   const [pinMeta, setPinMeta] = useState<{ supplierName?: string; storeName?: string; storeLogoUrl?: string | null }>({});
   const [pin, setPin] = useState('');
+  const [activeTab, setActiveTab] = useState<'summary' | 'history'>('history');
+  const [confirmingPurchaseId, setConfirmingPurchaseId] = useState<string | null>(null);
   const [fromDate, setFromDate] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA');
@@ -86,6 +109,36 @@ export default function SupplierPublicPortalPage() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, fromDate, toDate]);
+
+  const handleToggleSupplierConfirm = async (purchase: PortalPurchase) => {
+    if (!token) return;
+    setConfirmingPurchaseId(purchase.id);
+    try {
+      const apiBase = getApiBaseUrl();
+      const nextConfirmed = !purchase.supplierConfirmedAt;
+      const res = await fetch(
+        `${apiBase}/suppliers/public/${encodeURIComponent(token)}/purchases/${encodeURIComponent(purchase.id)}/confirm`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirmed: nextConfirmed, ...(pin ? { pin } : {}) }),
+        },
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as { id: string; supplierConfirmedAt: string | null };
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          purchases: (prev.purchases ?? []).map((p) =>
+            p.id === purchase.id ? { ...p, supplierConfirmedAt: json.supplierConfirmedAt } : p,
+          ),
+        };
+      });
+    } finally {
+      setConfirmingPurchaseId(null);
+    }
+  };
 
   const handleExportCsv = () => {
     if (!data) return;
@@ -271,7 +324,136 @@ export default function SupplierPublicPortalPage() {
               )}
             </div>
 
-            {/* Tabla */}
+            {/* Pestañas: Historial de ventas al negocio | Resumen por producto */}
+            <div className="flex items-center gap-2 border-b border-ivory/10 pb-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('history')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                  activeTab === 'history'
+                    ? 'bg-gold text-navy border-gold'
+                    : 'bg-navy-light border-ivory/15 text-ivory/75 hover:text-ivory'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Historial de ventas ({(data.purchases ?? []).length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('summary')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                  activeTab === 'summary'
+                    ? 'bg-gold text-navy border-gold'
+                    : 'bg-navy-light border-ivory/15 text-ivory/75 hover:text-ivory'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span>Resumen por producto ({data.items.length})</span>
+              </button>
+            </div>
+
+            {activeTab === 'history' ? (
+              <div className="space-y-3">
+                <p className="text-xs text-ivory/55">
+                  Registro de tus ventas a <strong className="text-ivory">{data.store.name}</strong> en el período seleccionado. Podés tildar cada operación como <strong>Confirmada</strong> para tu control interno.
+                </p>
+                {(data.purchases ?? []).length === 0 ? (
+                  <div className="bg-navy-light border border-ivory/10 rounded-2xl py-16 text-center space-y-2">
+                    <Package className="w-8 h-8 text-ivory/25 mx-auto" />
+                    <p className="text-sm text-ivory/60">No hay ventas registradas en este período.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {(data.purchases ?? []).map((p) => {
+                      const isConfirmed = Boolean(p.supplierConfirmedAt);
+                      const isBusy = confirmingPurchaseId === p.id;
+                      const payLabel =
+                        p.paymentStatus === 'PAID'
+                          ? { text: 'Pagada', cls: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' }
+                          : p.paymentStatus === 'PARTIAL'
+                            ? { text: 'Pago parcial', cls: 'bg-sky-500/15 border-sky-500/30 text-sky-400' }
+                            : { text: 'Pendiente de pago', cls: 'bg-amber-500/15 border-amber-500/30 text-amber-400' };
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-2xl border p-4 space-y-3 transition-colors ${
+                            isConfirmed
+                              ? 'bg-emerald-500/10 border-emerald-500/30'
+                              : 'bg-navy-light border-ivory/15'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-extrabold text-ivory">
+                                  {new Date(p.purchaseDate || p.createdAt).toLocaleDateString('es-AR', {
+                                    day: '2-digit', month: '2-digit', year: 'numeric',
+                                  })}
+                                </span>
+                                {p.invoiceNumber && (
+                                  <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-[11px] font-mono text-ivory/80">
+                                    Comp. {p.invoiceNumber}
+                                  </span>
+                                )}
+                                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${payLabel.cls}`}>
+                                  {payLabel.text}
+                                </span>
+                              </div>
+                              {isConfirmed && p.supplierConfirmedAt && (
+                                <p className="text-[11px] text-emerald-400 font-semibold">
+                                  ✓ Confirmada en tu control interno el{' '}
+                                  {new Date(p.supplierConfirmedAt).toLocaleString('es-AR', {
+                                    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+                                  })}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <div className="text-right">
+                                <p className="text-[10px] uppercase tracking-wider text-ivory/45">Total</p>
+                                <p className="text-base font-extrabold text-gold tabular-nums">{fmtARS(p.total)}</p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleToggleSupplierConfirm(p)}
+                                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors disabled:opacity-50 ${
+                                  isConfirmed
+                                    ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-500/40 text-emerald-300'
+                                    : 'bg-gold hover:bg-gold-light border-gold text-navy font-extrabold'
+                                }`}
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                )}
+                                <span>{isConfirmed ? 'Confirmada' : 'Confirmar'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="border-t border-ivory/10 pt-2.5 space-y-1">
+                            {p.items.map((it) => (
+                              <div key={it.id} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="text-ivory/85 min-w-0 truncate">
+                                  <strong className="text-gold tabular-nums">{it.quantity} {it.unit}</strong> · {it.name}
+                                </span>
+                                <span className="text-ivory/75 tabular-nums font-semibold shrink-0">
+                                  {fmtARS(it.subtotal)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+            /* Tabla */
             <div className="bg-navy-light border border-ivory/10 rounded-2xl overflow-hidden">
               {data.items.length === 0 ? (
                 <div className="py-16 text-center space-y-2">
@@ -320,6 +502,7 @@ export default function SupplierPublicPortalPage() {
                 </div>
               )}
             </div>
+            )}
           </>
         ) : null}
       </main>
