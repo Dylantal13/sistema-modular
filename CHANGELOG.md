@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `style(billing): centrar texto del botón Herramientas manteniendo la flecha a la derecha` (16:05) — Alineación óptica del botón Herramientas
+- **Facturación (`apps/web/src/app/(dashboard)/billing/page.tsx`):** centrado el texto `Herramientas` dentro del botón (`justify-center px-8`) manteniendo la flecha `ChevronDown` fijada a la derecha (`absolute right-3`).
+- **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito): quitar columna "Pedidos" de la impresión A4 de Hoja de No Pesables` (15:56) — Tabla A4 más limpia (`OK | Producto | Cantidad`)
 - **Depósito y Pedidos (`apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`):** eliminada la columna `Pedidos` en la impresión A4 de **Hoja de No Pesables** (tanto real como ejemplo), dejando solo `OK | Producto | Cantidad`.
 - **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.

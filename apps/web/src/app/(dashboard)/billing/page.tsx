@@ -1200,10 +1200,10 @@ export default function BillingPage() {
                 setToolsMenuOpen((v) => !v);
                 setPaperSubmenuOpen(false);
               }}
-              className="w-full inline-flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
+              className="relative w-full inline-flex items-center justify-center px-8 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 transition-colors"
             >
               <span className="truncate">Herramientas</span>
-              <ChevronDown className={clsx('w-3.5 h-3.5 shrink-0 transition-transform', toolsMenuOpen && 'rotate-180')} />
+              <ChevronDown className={clsx('w-3.5 h-3.5 shrink-0 absolute right-3 transition-transform', toolsMenuOpen && 'rotate-180')} />
             </button>
 
             {toolsMenuOpen && (
