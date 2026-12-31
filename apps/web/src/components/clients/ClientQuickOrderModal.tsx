@@ -586,7 +586,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
                               )}
                             </div>
                             <p className="text-[10px] text-ivory/45 mt-1">
-                              Stock: {p.stock} {unitLbl}
+                              Stock: {p.stock} {p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u')}
                               {p.sellByPieceVariableWeight ? ' · se vende /kg' : ''}
                             </p>
                           </div>

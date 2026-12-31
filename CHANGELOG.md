@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(pedidos,rutas): stock en pz al pedir por kg, unidad + ruta en Pedidos y Depósito solo con rutas pendientes` (22:40) — Pulido operativo en Pedidos, Nuevo Pedido y Hojas de Depósito
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** en productos *Pieza pesable (/kg)*, el stock mostrado ahora permanece siempre en `pz` (`Stock: X pz · se vende /kg`) aunque se seleccione pedir en `Kg`.
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
+  - Agregado badge con el nombre de la **Ruta** en cada pedido vinculado a una ruta.
+  - Mostrada la **unidad de medida** (`pz`, `kg`, `u`, + peso real si fue pesado) en cada chip de producto, con `flex-wrap max-w-full break-words` para envolver prolijamente en varios renglones cuando hay muchos ítems.
+  - El botón **Depósito** y el selector de rutas dentro de **Hojas de Depósito** ahora muestran únicamente las **rutas que tienen pedidos pendientes**.
+- **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(clientes,rutas): borrador automático con botón Limpiar en Nuevo Cliente y Nuevo Pedido` (22:22) — Persistencia local de borradores
 - **Helper centralizado (`apps/web/src/lib/draft-storage.ts`):** guarda automáticamente en `localStorage` los borradores de nuevo cliente y de nuevo pedido por cliente/comercio, limpiándolos al guardar o al pulsar **Limpiar**.
 - **Nuevo Cliente (`apps/web/src/components/clients/ClientFormModal.tsx` y `apps/web/src/app/(dashboard)/clientes/page.tsx`):** restaura el borrador al reabrir, muestra **"Borrador · Nuevo cliente"** + botón **Limpiar** dentro del modal y actualiza el botón principal a **Borrador cliente** cuando hay datos pendientes.

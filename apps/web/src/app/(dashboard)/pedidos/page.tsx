@@ -48,6 +48,9 @@ interface MenuOrderItem {
   productId: string;
   name: string;
   quantity: number;
+  unit?: string;
+  sellByPieceVariableWeight?: boolean;
+  actualWeight?: number | null;
   unitPrice: number;
   subtotal: number;
   notes?: string;
@@ -854,6 +857,18 @@ export default function MonitorPedidosPage() {
   const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED');
   const activeStoreOrdersCount = pendingOrders.length + preparingOrders.length + readyOrders.length;
 
+  // Rutas que actualmente tienen pedidos pendientes (para el selector de Hojas de Depósito)
+  const routesWithPendingOrders = useMemo(() => {
+    const pendingByRouteId = new Map<string, string>();
+    for (const o of orders) {
+      if (o.status === 'DELIVERED' || o.status === 'CANCELLED') continue;
+      if (!o.routeId) continue;
+      const fromList = availableRoutes.find((r) => r.id === o.routeId)?.name;
+      pendingByRouteId.set(o.routeId, fromList || o.routeName || 'Ruta');
+    }
+    return Array.from(pendingByRouteId.entries()).map(([id, name]) => ({ id, name }));
+  }, [orders, availableRoutes]);
+
   const filteredStoreOrders = useMemo(() => {
     const q = storeSearch.trim().toLowerCase();
     return orders.filter((o) => {
@@ -1137,14 +1152,14 @@ export default function MonitorPedidosPage() {
             </div>
 
             <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-              {availableRoutes.length > 0 && (
+              {routesWithPendingOrders.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
-                    const target = availableRoutes.find((r) => r.id === routeFilter) ?? availableRoutes[0];
+                    const target = routesWithPendingOrders.find((r) => r.id === routeFilter) ?? routesWithPendingOrders[0];
                     if (target) setLogisticsRoute(target);
                   }}
-                  title="Hojas de Depósito"
+                  title="Hojas de Depósito (rutas con pedidos pendientes)"
                   aria-label="Hojas de Depósito"
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors shrink-0"
                 >
@@ -1532,6 +1547,12 @@ export default function MonitorPedidosPage() {
                               Hoja de Ruta emitida
                             </span>
                           )}
+                          {(order.routeName || (order.routeId && availableRoutes.find((r) => r.id === order.routeId)?.name)) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold text-sky-400">
+                              <MapPin className="w-3 h-3 shrink-0" />
+                              {order.routeName || availableRoutes.find((r) => r.id === order.routeId)?.name}
+                            </span>
+                          )}
                           {((isDelivery && deliveryEnabled) || (!isDelivery && pickupEnabled)) && (
                             <span
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
@@ -1647,18 +1668,28 @@ export default function MonitorPedidosPage() {
                           </div>
                         )}
 
-                        {/* Productos del pedido */}
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {order.items.map((item, idx) => (
-                            <span
-                              key={idx}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-navy/80 border border-ivory/10 text-xs text-ivory/90"
-                            >
-                              <strong className="text-gold">{item.quantity}×</strong>
-                              <span>{item.name}</span>
-                              <span className="text-ivory/45 tabular-nums">{fmtARS(item.subtotal)}</span>
-                            </span>
-                          ))}
+                        {/* Productos del pedido (wrap limpio en múltiples renglones + unidad de medida) */}
+                        <div className="flex flex-wrap gap-1.5 pt-1 min-w-0">
+                          {order.items.map((item, idx) => {
+                            const unitLbl = item.sellByPieceVariableWeight ? 'pz' : (item.unit || 'u');
+                            return (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center flex-wrap gap-x-1.5 gap-y-0.5 max-w-full px-2.5 py-1 rounded-lg bg-navy/80 border border-ivory/10 text-xs text-ivory/90"
+                              >
+                                <strong className="text-gold tabular-nums shrink-0">
+                                  {item.quantity} {unitLbl}
+                                </strong>
+                                <span className="break-words">{item.name}</span>
+                                {item.actualWeight != null && item.actualWeight > 0 && (
+                                  <span className="text-[11px] text-emerald-400 font-semibold tabular-nums shrink-0">
+                                    ({item.actualWeight} kg)
+                                  </span>
+                                )}
+                                <span className="text-ivory/45 tabular-nums shrink-0">{fmtARS(item.subtotal)}</span>
+                              </span>
+                            );
+                          })}
                           {Number(order.deliveryFee || 0) > 0 && (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-xs text-sky-300">
                               Envío: <strong className="tabular-nums">{fmtARS(order.deliveryFee!)}</strong>
@@ -2397,7 +2428,7 @@ export default function MonitorPedidosPage() {
         <RouteLogisticsModal
           routeId={logisticsRoute.id}
           routeName={logisticsRoute.name}
-          availableRoutes={availableRoutes}
+          availableRoutes={routesWithPendingOrders}
           onChangeRoute={(next) => setLogisticsRoute(next)}
           initialDateFrom={dateFrom}
           initialDateTo={dateTo}
