@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
-import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { hasQuickOrderDraft } from '@/lib/draft-storage';
@@ -63,6 +63,8 @@ interface DeliveryRoute {
   status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
   assignedUserId?: string | null;
   assignedName?: string | null;
+  depositUserIds?: string[] | null;
+  depositUserNames?: Array<{ id: string; name: string }> | null;
   priceListId?: string | null;
   priceListName?: string | null;
   notes?: string | null;
@@ -147,6 +149,7 @@ export default function RutasPage() {
   const [editingRoute, setEditingRoute] = useState<DeliveryRoute | null>(null);
   const [newName, setNewName] = useState('');
   const [newAssignedId, setNewAssignedId] = useState('');
+  const [newDepositUserIds, setNewDepositUserIds] = useState<string[]>([]);
   const [newPriceListId, setNewPriceListId] = useState('');
   const [newNotes, setNewNotes] = useState('');
   const [savingRoute, setSavingRoute] = useState(false);
@@ -330,6 +333,7 @@ export default function RutasPage() {
     setEditingRoute(null);
     setNewName('');
     setNewAssignedId('');
+    setNewDepositUserIds([]);
     setNewPriceListId('');
     setNewNotes('');
     setRouteModalOpen(true);
@@ -339,6 +343,7 @@ export default function RutasPage() {
     setEditingRoute(route);
     setNewName(route.name);
     setNewAssignedId(route.assignedUserId ?? '');
+    setNewDepositUserIds(Array.isArray(route.depositUserIds) ? route.depositUserIds : []);
     setNewPriceListId(route.priceListId ?? '');
     setNewNotes(route.notes ?? '');
     setRouteModalOpen(true);
@@ -350,12 +355,17 @@ export default function RutasPage() {
     setSavingRoute(true);
     try {
       const emp = employees.find((x) => x.id === newAssignedId);
+      const depositUsers = employees
+        .filter((x) => newDepositUserIds.includes(x.id))
+        .map((x) => ({ id: x.id, name: x.name }));
       const pl = priceLists.find((x) => x.id === newPriceListId);
       const payload = {
         name: newName.trim(),
         isTemplate: true,
         assignedUserId: newAssignedId || null,
         assignedName: emp?.name || null,
+        depositUserIds: depositUsers.map((x) => x.id),
+        depositUserNames: depositUsers,
         priceListId: newPriceListId || null,
         priceListName: pl?.name || null,
         notes: newNotes.trim() || null,
@@ -893,18 +903,29 @@ export default function RutasPage() {
               </div>
 
               {employees.length > 0 && (
-                <div>
-                  <label className="block text-xs font-semibold text-ivory/75 mb-1">Repartidor asignado (opcional)</label>
-                  <CustomSelect
-                    value={newAssignedId}
-                    onChange={setNewAssignedId}
-                    options={[
-                      { value: '', label: 'Sin asignar' },
-                      ...employees.map((e) => ({ value: e.id, label: e.name })),
-                    ]}
-                    buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                  />
-                </div>
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Repartidor (opcional)</label>
+                    <CustomSelect
+                      value={newAssignedId}
+                      onChange={setNewAssignedId}
+                      options={[
+                        { value: '', label: 'Sin asignar' },
+                        ...employees.map((e) => ({ value: e.id, label: e.name })),
+                      ]}
+                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-ivory/75 mb-1">Depósito (opcional)</label>
+                    <CustomMultiSelect
+                      values={newDepositUserIds}
+                      onChange={setNewDepositUserIds}
+                      placeholder="Seleccionar responsables de depósito..."
+                      options={employees.map((e) => ({ value: e.id, label: e.name }))}
+                    />
+                  </div>
+                </>
               )}
 
               <div>

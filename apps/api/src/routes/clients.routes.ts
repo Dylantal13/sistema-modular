@@ -121,22 +121,43 @@ router.get('/', async (req: Request, res: Response) => {
 
     const where: any = { tenantId, isActive: true, deletedAt: null };
     if (active === 'inactive') { where.isActive = false; delete where.deletedAt; }
+    const andFilters: any[] = [];
     if (routeId === 'UNASSIGNED') {
-      where.deliveryRouteStops = { none: { route: { deletedAt: null } } };
+      andFilters.push({ deliveryRouteStops: { none: { route: { deletedAt: null } } } });
+      andFilters.push({
+        OR: [
+          { tags: null },
+          { NOT: { tags: { contains: 'Ruta:', mode: 'insensitive' } } },
+        ],
+      });
     } else if (routeId) {
-      where.deliveryRouteStops = { some: { routeId, route: { deletedAt: null } } };
+      const targetRoute = await prisma.deliveryRoute.findFirst({
+        where: { id: routeId, tenantId, deletedAt: null },
+        select: { id: true, name: true },
+      });
+      andFilters.push({
+        OR: [
+          { deliveryRouteStops: { some: { routeId, route: { deletedAt: null } } } },
+          ...(targetRoute
+            ? [{ tags: { contains: `Ruta: ${targetRoute.name}`, mode: 'insensitive' } }]
+            : []),
+        ],
+      });
     }
     if (search) {
       const digits = search.replace(/\D/g, '');
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { document: { contains: search, mode: 'insensitive' } },
-        { customerCode: { contains: search, mode: 'insensitive' } },
-        { phone: { contains: search, mode: 'insensitive' } },
-        ...(digits.length >= 3 ? [{ phoneNormalized: { contains: digits } }] : []),
-      ];
+      andFilters.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { document: { contains: search, mode: 'insensitive' } },
+          { customerCode: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+          ...(digits.length >= 3 ? [{ phoneNormalized: { contains: digits } }] : []),
+        ],
+      });
     }
+    if (andFilters.length > 0) where.AND = andFilters;
 
     const [clients, total, loyaltyCfg] = await Promise.all([
       prisma.client.findMany({
@@ -149,19 +170,25 @@ router.get('/', async (req: Request, res: Response) => {
     ]);
 
     const clientIds = clients.map((c) => c.id);
-    const routeStops = clientIds.length > 0
-      ? await prisma.deliveryRouteStop.findMany({
-          where: {
-            tenantId,
-            clientId: { in: clientIds },
-            route: { deletedAt: null },
-          },
-          select: {
-            clientId: true,
-            route: { select: { id: true, name: true } },
-          },
-        })
-      : [];
+    const [routeStops, activeRoutes] = await Promise.all([
+      clientIds.length > 0
+        ? prisma.deliveryRouteStop.findMany({
+            where: {
+              tenantId,
+              clientId: { in: clientIds },
+              route: { deletedAt: null },
+            },
+            select: {
+              clientId: true,
+              route: { select: { id: true, name: true } },
+            },
+          })
+        : Promise.resolve([]),
+      prisma.deliveryRoute.findMany({
+        where: { tenantId, deletedAt: null },
+        select: { id: true, name: true },
+      }),
+    ]);
 
     const routesByClient = new Map<string, Array<{ id: string; name: string }>>();
     for (const rs of routeStops) {
@@ -173,10 +200,18 @@ router.get('/', async (req: Request, res: Response) => {
       routesByClient.set(rs.clientId, list);
     }
 
-    const enrichedClients = clients.map((c) => ({
-      ...c,
-      routes: routesByClient.get(c.id) ?? [],
-    }));
+    const enrichedClients = clients.map((c) => {
+      const list = [...(routesByClient.get(c.id) ?? [])];
+      if (c.tags) {
+        const lowerTags = c.tags.toLowerCase();
+        for (const r of activeRoutes) {
+          if (lowerTags.includes(`ruta: ${r.name.toLowerCase()}`) && !list.some((x) => x.id === r.id)) {
+            list.push({ id: r.id, name: r.name });
+          }
+        }
+      }
+      return { ...c, routes: list };
+    });
 
     const minRewardCost = loyaltyCfg.rewards.length > 0
       ? Math.min(...loyaltyCfg.rewards.map((r) => r.pointsCost))

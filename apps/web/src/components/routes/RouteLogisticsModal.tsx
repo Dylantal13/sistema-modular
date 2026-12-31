@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
-  Loader2, History, AlertTriangle, MapPin, Save, DollarSign, CheckSquare, Square, Lock, UserCheck,
+  Loader2, History, AlertTriangle, Save, CheckSquare, Square, Lock, UserCheck,
+  Upload, FileText, Trash2, Archive, Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -49,6 +50,50 @@ interface ClientCreditSummary {
   }>;
 }
 
+interface DriverCollectionReport {
+  mode: 'FULL' | 'PARTIAL' | 'CREDIT_ACCOUNT' | 'UNCOLLECTED';
+  method?: 'CASH' | 'TRANSFER' | 'CARD' | 'OTHER' | null;
+  amount?: number | null;
+  notes?: string | null;
+  reportedById?: string;
+  reportedByName?: string;
+  reportedAt?: string;
+}
+
+interface DepositBatchSummary {
+  id: string;
+  batchNumber: number;
+  routeId: string;
+  routeName: string;
+  assignedUserId?: string | null;
+  assignedName?: string | null;
+  depositUserNames?: Array<{ id: string; name: string }>;
+  status: 'OPEN' | 'DISPATCHED' | 'CLOSED';
+  orderCount: number;
+  reportedCount: number;
+  deliveredCount: number;
+  paidCount: number;
+  createdAt: string;
+  createdByName?: string | null;
+  confirmedAt?: string | null;
+  confirmedByName?: string | null;
+  closedAt?: string | null;
+  closedByName?: string | null;
+  hasCompletedSheet: boolean;
+  completedSheetName?: string | null;
+  completedSheetMime?: string | null;
+  completedSheetUploadedBy?: string | null;
+  completedSheetUploadedAt?: string | null;
+  myRoles: { isAdmin: boolean; isDriver: boolean; isDeposit: boolean };
+}
+
+interface UnassignedRouteGroup {
+  routeId: string;
+  routeName: string;
+  pendingCount: number;
+  orderNumbers: number[];
+}
+
 interface LoadSheetOrder {
   id: string;
   orderNumber: number;
@@ -80,6 +125,8 @@ interface LoadSheetOrder {
   weighablesComplete?: boolean;
   nonWeighablesComplete?: boolean;
   isReadyForRouteSheet?: boolean;
+  depositBatchId?: string | null;
+  driverCollectionReport?: DriverCollectionReport | null;
   clientCredit: ClientCreditSummary | null;
 }
 
@@ -117,6 +164,23 @@ interface LoadSheetPayload {
       clientCredit: ClientCreditSummary | null;
     }>;
   };
+  batch?: {
+    id: string;
+    batchNumber: number;
+    status: 'OPEN' | 'DISPATCHED' | 'CLOSED';
+    createdAt: string;
+    createdByName?: string | null;
+    confirmedAt?: string | null;
+    confirmedByName?: string | null;
+    closedAt?: string | null;
+    closedByName?: string | null;
+    hasCompletedSheet: boolean;
+    completedSheetName?: string | null;
+    completedSheetMime?: string | null;
+    completedSheetUploadedBy?: string | null;
+    completedSheetUploadedAt?: string | null;
+  } | null;
+  myRoles?: { isAdmin: boolean; isDriver: boolean; isDeposit: boolean };
   orders: LoadSheetOrder[];
   weighableSummary: SummaryRow[];
   nonWeighableSummary?: SummaryRow[];
@@ -124,8 +188,8 @@ interface LoadSheetPayload {
 }
 
 interface Props {
-  routeId: string;
-  routeName: string;
+  routeId?: string;
+  routeName?: string;
   availableRoutes?: Array<{ id: string; name: string }>;
   onChangeRoute?: (next: { id: string; name: string }) => void;
   initialDateFrom?: string;
@@ -133,7 +197,8 @@ interface Props {
   storeName: string;
   isAdmin: boolean;
   initialTab?: 'weigh' | 'full' | 'route';
-  onClose: () => void;
+  embedded?: boolean;
+  onClose?: () => void;
   onUpdated?: () => void;
 }
 
@@ -153,21 +218,40 @@ const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export default function RouteLogisticsModal({
-  routeId,
-  routeName,
-  availableRoutes,
-  onChangeRoute,
+  routeId: initialRouteId,
+  routeName: initialRouteName,
+  availableRoutes: _availableRoutes,
+  onChangeRoute: _onChangeRoute,
   initialDateFrom: _initialDateFrom,
   initialDateTo: _initialDateTo,
   storeName,
   isAdmin,
   initialTab = 'weigh',
+  embedded = false,
   onClose,
   onUpdated,
 }: Props) {
+  const [batches, setBatches] = useState<DepositBatchSummary[]>([]);
+  const [unassignedByRoute, setUnassignedByRoute] = useState<UnassignedRouteGroup[]>([]);
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('');
+  const [loadingBatches, setLoadingBatches] = useState(true);
+  const [generatingRouteId, setGeneratingRouteId] = useState<string | null>(null);
+  const [closingBatch, setClosingBatch] = useState(false);
+  const [uploadingSheet, setUploadingSheet] = useState(false);
+  const [viewingSheet, setViewingSheet] = useState<{ url: string; name: string; mime: string; uploadedBy?: string | null; uploadedAt?: string | null } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [driverDrafts, setDriverDrafts] = useState<Record<string, {
+    mode: 'FULL' | 'PARTIAL' | 'CREDIT_ACCOUNT' | 'UNCOLLECTED';
+    method: 'CASH' | 'TRANSFER' | 'CARD';
+    amount: string;
+    notes: string;
+  }>>({});
+  const [savingDriverOrderId, setSavingDriverOrderId] = useState<string | null>(null);
+
   const [tab, setTab] = useState<'weigh' | 'full' | 'verify' | 'route' | 'history'>(initialTab);
   const [data, setData] = useState<LoadSheetPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [weightDrafts, setWeightDrafts] = useState<Record<string, Record<number, string>>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
   const [savingPrepKey, setSavingPrepKey] = useState<string | null>(null);
@@ -175,25 +259,79 @@ export default function RouteLogisticsModal({
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [expandedOrderSheetId, setExpandedOrderSheetId] = useState<string | null>(null);
   const [historySubTab, setHistorySubTab] = useState<'weigh' | 'full' | 'route'>('weigh');
-  const [payingClientId, setPayingClientId] = useState<string | null>(null);
-  const [partialPayAmount, setPartialPayAmount] = useState('');
-  const [partialPayMethod, setPartialPayMethod] = useState<'CASH' | 'TRANSFER' | 'CARD'>('CASH');
-  const [savingPartialPay, setSavingPartialPay] = useState(false);
 
-  // Checkboxes interactivos por ítem/pedido en la Hoja de Ruta (persistidos en el día)
-  const checklistStorageKey = useMemo(
-    () => `sm_route_checklist_${routeId}_${new Date().toLocaleDateString('en-CA')}`,
-    [routeId],
+  const activeBatches = useMemo(
+    () => batches.filter((b) => b.status === 'OPEN' || b.status === 'DISPATCHED'),
+    [batches],
   );
-  const [checkedKeys, setCheckedKeys] = useState<Record<string, boolean>>(() => {
-    if (typeof window === 'undefined') return {};
+  const closedBatches = useMemo(
+    () => batches.filter((b) => b.status === 'CLOSED'),
+    [batches],
+  );
+  const selectedBatch = useMemo(
+    () => batches.find((b) => b.id === selectedBatchId) ?? activeBatches[0] ?? null,
+    [batches, activeBatches, selectedBatchId],
+  );
+  const routeId = selectedBatch?.routeId ?? initialRouteId ?? '';
+  const routeName = selectedBatch?.routeName ?? initialRouteName ?? 'Depósito';
+
+  const loadBatches = useCallback(async (preferredBatchId?: string) => {
+    setLoadingBatches(true);
     try {
-      const raw = localStorage.getItem(`sm_route_checklist_${routeId}_${new Date().toLocaleDateString('en-CA')}`);
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+      const { data: res } = await api.get<{ batches: DepositBatchSummary[]; unassignedByRoute: UnassignedRouteGroup[] }>(
+        '/routes/deposit-batches',
+        { headers: { 'x-no-cache': '1' } },
+      );
+      const list = Array.isArray(res.batches) ? res.batches : [];
+      const unassigned = Array.isArray(res.unassignedByRoute) ? res.unassignedByRoute : [];
+      setBatches(list);
+      setUnassignedByRoute(unassigned);
+      const activeList = list.filter((b) => b.status === 'OPEN' || b.status === 'DISPATCHED');
+      setSelectedBatchId((prev) => {
+        if (preferredBatchId && list.some((b) => b.id === preferredBatchId)) return preferredBatchId;
+        if (prev && list.some((b) => b.id === prev)) return prev;
+        if (initialRouteId) {
+          const match = activeList.find((b) => b.routeId === initialRouteId);
+          if (match) return match.id;
+        }
+        return activeList[0]?.id ?? '';
+      });
     } catch {
-      return {};
+      toast.error('No se pudieron cargar las hojas de depósito');
+    } finally {
+      setLoadingBatches(false);
     }
-  });
+  }, [initialRouteId]);
+
+  useEffect(() => {
+    void loadBatches();
+  }, [loadBatches]);
+
+  // Ajustar pestaña visible automáticamente según rol del usuario y estado de la hoja seleccionada
+  useEffect(() => {
+    if (!selectedBatch || isAdmin) return;
+    if (selectedBatch.status === 'DISPATCHED') {
+      setTab('route');
+    } else if (selectedBatch.status === 'OPEN' && tab !== 'weigh' && tab !== 'full') {
+      setTab('weigh');
+    }
+  }, [selectedBatch, isAdmin, tab]);
+
+  // Checkboxes interactivos por ítem/pedido en Verificación / Hoja de Ruta
+  const checklistStorageKey = useMemo(
+    () => `sm_route_checklist_${selectedBatch?.id || routeId}_${new Date().toLocaleDateString('en-CA')}`,
+    [selectedBatch?.id, routeId],
+  );
+  const [checkedKeys, setCheckedKeys] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(checklistStorageKey);
+      setCheckedKeys(raw ? (JSON.parse(raw) as Record<string, boolean>) : {});
+    } catch {
+      setCheckedKeys({});
+    }
+  }, [checklistStorageKey]);
 
   const persistChecklist = useCallback(
     (next: Record<string, boolean>) => {
@@ -371,8 +509,127 @@ export default function RouteLogisticsModal({
     }
   };
 
-  const handleConfirmVerification = async () => {
+  const handleGenerateBatch = async (targetRouteId: string, targetRouteName: string) => {
     if (!isAdmin) return;
+    setGeneratingRouteId(targetRouteId);
+    try {
+      const { data: created } = await api.post<{ id: string; batchNumber: number; orderCount: number }>(
+        `/routes/${targetRouteId}/deposit-batches`,
+        {},
+      );
+      toast.success(`Hoja #${created.batchNumber} generada para ${targetRouteName} (${created.orderCount} pedidos)`);
+      await loadBatches(created.id);
+      setTab('weigh');
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo generar la hoja de depósito');
+    } finally {
+      setGeneratingRouteId(null);
+    }
+  };
+
+  const handleCloseBatch = async () => {
+    if (!isAdmin || !selectedBatch) return;
+    setClosingBatch(true);
+    try {
+      await api.post(`/routes/deposit-batches/${selectedBatch.id}/close`, {});
+      toast.success(`Hoja #${selectedBatch.batchNumber} cerrada y archivada en Historial`);
+      await loadBatches();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo cerrar la hoja');
+    } finally {
+      setClosingBatch(false);
+    }
+  };
+
+  const handleUploadCompletedSheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedBatch) return;
+    if (file.size > 6 * 1024 * 1024) {
+      toast.error('El archivo supera el máximo de 6 MB');
+      return;
+    }
+    setUploadingSheet(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+        reader.readAsDataURL(file);
+      });
+      await api.post(`/routes/deposit-batches/${selectedBatch.id}/completed-sheet`, {
+        dataUrl,
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+      });
+      toast.success(`Hoja completada "${file.name}" adjuntada a Hoja #${selectedBatch.batchNumber}`);
+      await Promise.all([loadBatches(selectedBatch.id), load()]);
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo subir la hoja completada');
+    } finally {
+      setUploadingSheet(false);
+    }
+  };
+
+  const handleViewCompletedSheet = async (batchIdToOpen: string) => {
+    try {
+      const { data: res } = await api.get<{ url: string; name: string; mime: string; uploadedBy?: string; uploadedAt?: string }>(
+        `/routes/deposit-batches/${batchIdToOpen}/completed-sheet`,
+        { headers: { 'x-no-cache': '1' } },
+      );
+      setViewingSheet(res);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo abrir la hoja adjunta');
+    }
+  };
+
+  const handleDeleteCompletedSheet = async (batchIdToDelete: string) => {
+    try {
+      await api.delete(`/routes/deposit-batches/${batchIdToDelete}/completed-sheet`);
+      toast.success('Hoja adjunta eliminada');
+      await Promise.all([loadBatches(selectedBatch?.id), load()]);
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo eliminar la hoja adjunta');
+    }
+  };
+
+  const handleSaveDriverReport = async (order: LoadSheetOrder) => {
+    if (!selectedBatch) return;
+    const draft = driverDrafts[order.id] ?? {
+      mode: order.driverCollectionReport?.mode ?? 'FULL',
+      method: (order.driverCollectionReport?.method as 'CASH' | 'TRANSFER' | 'CARD') ?? 'CASH',
+      amount: order.driverCollectionReport?.amount ? String(order.driverCollectionReport.amount) : '',
+      notes: order.driverCollectionReport?.notes ?? '',
+    };
+    const parsedAmount = parseFloat(draft.amount.replace(',', '.'));
+    if (draft.mode === 'PARTIAL' && (!(parsedAmount > 0) || parsedAmount >= order.total)) {
+      toast.warning(`Ingresá un monto parcial mayor a $0 y menor a ${fmtARS(order.total)}`);
+      return;
+    }
+    setSavingDriverOrderId(order.id);
+    try {
+      await api.patch(`/routes/deposit-batches/${selectedBatch.id}/orders/${order.id}/driver-report`, {
+        mode: draft.mode,
+        method: draft.mode === 'FULL' || draft.mode === 'PARTIAL' ? draft.method : null,
+        amount: draft.mode === 'PARTIAL' ? parsedAmount : null,
+        notes: draft.notes.trim() || null,
+      });
+      toast.success(`Informe de cobranza guardado para Pedido #${String(order.orderNumber).padStart(3, '0')}`);
+      await load();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo guardar el informe de cobranza');
+    } finally {
+      setSavingDriverOrderId(null);
+    }
+  };
+
+  const handleConfirmVerification = async () => {
+    if (!isAdmin || !routeId) return;
     if (!allPrepDone) {
       toast.warning('Primero completá todos los productos en Pesables y No Pesables.');
       return;
@@ -384,8 +641,8 @@ export default function RouteLogisticsModal({
     setConfirmingVerification(true);
     try {
       await api.post(`/routes/${routeId}/confirm-load`, {});
-      toast.success('Verificación confirmada · Hoja de Ruta desbloqueada');
-      await load();
+      toast.success('Verificación confirmada · Hoja de Ruta habilitada para el repartidor');
+      await Promise.all([loadBatches(selectedBatch?.id), load()]);
       onUpdated?.();
       setTab('route');
     } catch (err: any) {
@@ -395,41 +652,26 @@ export default function RouteLogisticsModal({
     }
   };
 
-  const handleRegisterRoutePayment = async (clientId: string, customerName: string) => {
-    const amount = parseFloat(partialPayAmount.replace(',', '.'));
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast.warning('Ingresá un monto válido mayor a 0');
-      return;
-    }
-    setSavingPartialPay(true);
-    try {
-      await api.post(`/credit-accounts/${clientId}/payment`, {
-        amount,
-        method: partialPayMethod,
-        notes: `Cobro en ruta "${routeName}"`,
-      });
-      toast.success(`Pago de ${fmtARS(amount)} registrado para ${customerName}`);
-      setPayingClientId(null);
-      setPartialPayAmount('');
-      await load();
-      onUpdated?.();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error ?? 'No se pudo registrar el pago');
-    } finally {
-      setSavingPartialPay(false);
-    }
-  };
-
   const buildLoadSheetUrl = useCallback(() => {
-    return `/routes/${routeId}/load-sheet`;
-  }, [routeId]);
+    if (!routeId) return '';
+    return selectedBatch?.id
+      ? `/routes/${routeId}/load-sheet?batchId=${encodeURIComponent(selectedBatch.id)}`
+      : `/routes/${routeId}/load-sheet`;
+  }, [routeId, selectedBatch?.id]);
 
   const load = useCallback(async () => {
+    const url = buildLoadSheetUrl();
+    if (!url || !selectedBatch?.id) {
+      setData(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const { data: res } = await api.get<LoadSheetPayload>(buildLoadSheetUrl(), { headers: { 'x-skip-cache': '1' } });
+      const { data: res } = await api.get<LoadSheetPayload>(url, { headers: { 'x-no-cache': '1' } });
       setData(res);
       const nextDrafts: Record<string, Record<number, string>> = {};
+      const nextDriver: Record<string, { mode: 'FULL' | 'PARTIAL' | 'CREDIT_ACCOUNT' | 'UNCOLLECTED'; method: 'CASH' | 'TRANSFER' | 'CARD'; amount: string; notes: string }> = {};
       for (const o of res.orders) {
         nextDrafts[o.id] = {};
         for (const it of o.items) {
@@ -440,35 +682,32 @@ export default function RouteLogisticsModal({
                 : '';
           }
         }
+        nextDriver[o.id] = {
+          mode: o.driverCollectionReport?.mode ?? 'FULL',
+          method: (o.driverCollectionReport?.method === 'TRANSFER' || o.driverCollectionReport?.method === 'CARD' ? o.driverCollectionReport.method : 'CASH'),
+          amount: o.driverCollectionReport?.amount ? String(o.driverCollectionReport.amount) : '',
+          notes: o.driverCollectionReport?.notes ?? '',
+        };
       }
       setWeightDrafts(nextDrafts);
+      setDriverDrafts(nextDriver);
     } catch {
       toast.error('No se pudieron cargar las hojas de depósito');
     } finally {
       setLoading(false);
     }
-  }, [buildLoadSheetUrl]);
+  }, [buildLoadSheetUrl, selectedBatch?.id]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   useRealtime(['kds:updated', 'menu:updated'], () => {
-    const prevOrders = data?.orders ?? [];
-    api.get<LoadSheetPayload>(buildLoadSheetUrl(), { headers: { 'x-skip-cache': '1' } })
-      .then(({ data: fresh }) => {
-        for (const prevOrd of prevOrders) {
-          const hadDraft = weightDrafts[prevOrd.id] && Object.keys(weightDrafts[prevOrd.id]).length > 0;
-          const stillThere = fresh.orders.find((o) => o.id === prevOrd.id && o.status !== 'CANCELLED');
-          if (hadDraft && !stillThere) {
-            toast.warning(
-              `El administrador canceló el Pedido #${String(prevOrd.orderNumber).padStart(3, '0')} mientras cargabas los pesos.`,
-              { duration: 5500 },
-            );
-          }
-        }
-        setData(fresh);
-      })
+    void loadBatches(selectedBatch?.id);
+    const url = buildLoadSheetUrl();
+    if (!url || !selectedBatch?.id) return;
+    api.get<LoadSheetPayload>(url, { headers: { 'x-no-cache': '1' } })
+      .then(({ data: fresh }) => setData(fresh))
       .catch(() => {});
   });
 
@@ -617,6 +856,11 @@ export default function RouteLogisticsModal({
         <table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cant.</th><th class="num">Peso</th><th class="num">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
         ${o.notes ? `<div style="font-size:11px;color:#444;">Obs: ${esc(o.notes)}</div>` : ''}
         ${debtLine}
+        <div style="margin-top:8px;padding:7px 8px;border:1px solid #999;border-radius:4px;font-size:11px;background:#fafafa;">
+          <strong>Cobranza (completar en entrega):</strong>
+          &nbsp; ☐ Efectivo &nbsp; ☐ Transferencia &nbsp; ☐ Parcial: $__________ &nbsp; ☐ Cta. Cte. &nbsp; ☐ Sin cobrar
+          <div style="margin-top:5px;">Obs. / Firma receptor: ___________________________________________________________</div>
+        </div>
       </div>`;
     }).join('');
     const grandTotal = data.orders.reduce((s, o) => s + o.total, 0);
@@ -628,9 +872,10 @@ export default function RouteLogisticsModal({
       minute: '2-digit',
       hour12: false,
     });
+    const batchTag = selectedBatch ? `Hoja #${selectedBatch.batchNumber} — ` : '';
     printHtml(
-      `Hoja de Ruta — ${routeName}`,
-      `<h1>Hoja de Ruta — ${esc(routeName)}</h1><div class="meta">${esc(storeName)} · Impreso: <strong>${esc(printedAt)}</strong> · Pedidos: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta ruta.</p>'}`,
+      `Hoja de Ruta — ${batchTag}${routeName}`,
+      `<h1>Hoja de Ruta — ${esc(batchTag + routeName)}</h1><div class="meta">${esc(storeName)} · Impreso: <strong>${esc(printedAt)}</strong> · Pedidos: ${data.orders.length} · Repartidor: ${esc(data.route.assignedName || 'Sin asignar')} · Total Ruta: <strong>${fmtARS(grandTotal)}</strong></div>${blocks || '<p>No hay pedidos cargados en esta hoja.</p>'}`,
     );
   };
 
@@ -661,36 +906,79 @@ export default function RouteLogisticsModal({
     printHtml(`Etiquetas de Bandeja / Caja — ${routeName}`, labels);
   };
 
-  return (
-    <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-        {/* Header con selector de Ruta/Zona */}
-        <div className="px-4 sm:px-5 py-3 border-b border-gold/15 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase shrink-0">
-                Hojas de Depósito
-              </span>
-              {availableRoutes && availableRoutes.length > 1 && onChangeRoute ? (
-                <div className="w-44 sm:w-56">
-                  <CustomSelect
-                    value={routeId}
-                    onChange={(nextId) => {
-                      const found = availableRoutes.find((r) => r.id === nextId);
-                      if (found) onChangeRoute(found);
-                    }}
-                    options={availableRoutes.map((r) => ({ value: r.id, label: r.name }))}
-                    buttonClassName="!py-1 !px-2.5 !text-xs !font-bold !rounded-lg !border-ivory/20"
-                  />
-                </div>
-              ) : (
-                <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
-              )}
-            </div>
-            <p className="text-[11px] text-ivory/50 hidden sm:block">
-              Hoja de Pesables, Hoja de No Pesables, Hoja de Ruta y etiquetas para bandeja/caja.
-            </p>
+  const visibleTabs = useMemo(() => {
+    const allTabs = [
+      { id: 'weigh' as const,   label: 'Pesables',  fullLabel: 'Pesables',     icon: Scale },
+      { id: 'full' as const,    label: 'No Pes.',   fullLabel: 'No Pesables',  icon: Package },
+      { id: 'verify' as const,  label: 'Verif.',    fullLabel: 'Verificación', icon: CheckSquare },
+      { id: 'route' as const,   label: 'Ruta',      fullLabel: 'Hoja de Ruta', icon: ClipboardList },
+      { id: 'history' as const, label: 'Hist.',     fullLabel: 'Historial',    icon: History },
+    ];
+    if (isAdmin) return allTabs;
+    if (selectedBatch?.status === 'DISPATCHED') {
+      return allTabs.filter((t) => t.id === 'route');
+    }
+    return allTabs.filter((t) => t.id === 'weigh' || t.id === 'full');
+  }, [isAdmin, selectedBatch?.status]);
+
+  const batchSelectorOptions = useMemo(() => {
+    const list = isAdmin ? [...activeBatches, ...closedBatches] : activeBatches;
+    return list.map((b) => ({
+      value: b.id,
+      label: `Hoja #${b.batchNumber} · ${b.routeName} (${b.status === 'OPEN' ? 'En depósito' : b.status === 'DISPATCHED' ? 'En reparto' : 'Cerrada'} · ${b.orderCount})`,
+    }));
+  }, [isAdmin, activeBatches, closedBatches]);
+
+  const content = (
+    <>
+    <div
+      className={
+        embedded
+          ? 'w-full max-w-4xl mx-auto bg-navy-light border border-ivory/15 rounded-2xl shadow-lg flex flex-col overflow-hidden min-h-[70dvh]'
+          : 'w-full max-w-4xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden'
+      }
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,.pdf"
+        className="hidden"
+        onChange={handleUploadCompletedSheet}
+      />
+
+      {/* Header con selector de Hoja #N activa */}
+      <div className="px-4 sm:px-5 py-3 border-b border-gold/15 flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase shrink-0">
+              {selectedBatch ? `Hoja #${selectedBatch.batchNumber}` : 'Hojas de Depósito'}
+            </span>
+            {batchSelectorOptions.length > 0 ? (
+              <div className="w-full sm:w-80 min-w-0">
+                <CustomSelect
+                  value={selectedBatch?.id ?? ''}
+                  onChange={(nextId) => setSelectedBatchId(nextId)}
+                  options={batchSelectorOptions}
+                  buttonClassName="!py-1.5 !px-2.5 !text-xs !font-bold !rounded-lg !border-ivory/20"
+                />
+              </div>
+            ) : (
+              <h2 className="text-sm sm:text-base font-bold text-ivory truncate">{routeName}</h2>
+            )}
           </div>
+          {selectedBatch && (
+            <p className="text-[11px] text-ivory/55">
+              Ruta: <strong className="text-ivory/80">{selectedBatch.routeName}</strong>
+              {selectedBatch.assignedName ? ` · Repartidor: ${selectedBatch.assignedName}` : ''}
+              {selectedBatch.status === 'OPEN'
+                ? ' · En preparación'
+                : selectedBatch.status === 'DISPATCHED'
+                  ? ' · Confirmada (en reparto)'
+                  : ' · Cerrada (Historial)'}
+            </p>
+          )}
+        </div>
+        {!embedded && onClose && (
           <button
             type="button"
             onClick={onClose}
@@ -698,17 +986,47 @@ export default function RouteLogisticsModal({
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Tabs en 1 sola fila pareja (5 pasos: Pesables -> No Pesables -> Verificación -> Hoja de Ruta -> Historial) */}
-        <div className="px-1.5 sm:px-4 border-b border-ivory/10 grid grid-cols-5 bg-navy/40">
-          {([
-            { id: 'weigh' as const,   label: 'Pesables',  fullLabel: 'Pesables',     icon: Scale },
-            { id: 'full' as const,    label: 'No Pes.',   fullLabel: 'No Pesables',  icon: Package },
-            { id: 'verify' as const,  label: 'Verif.',    fullLabel: 'Verificación', icon: CheckSquare },
-            { id: 'route' as const,   label: 'Ruta',      fullLabel: 'Hoja de Ruta', icon: ClipboardList },
-            { id: 'history' as const, label: 'Hist.',     fullLabel: 'Historial',    icon: History },
-          ]).map((t) => {
+      {/* Banner Admin: pedidos nuevos en cola listos para generar una nueva Hoja de Depósito */}
+      {isAdmin && unassignedByRoute.length > 0 && (
+        <div className="px-4 sm:px-5 py-2.5 bg-gold/10 border-b border-gold/25 space-y-1.5">
+          <p className="text-[11px] font-bold text-gold flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            Pedidos nuevos en cola (no se mezclan con hojas ya generadas):
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {unassignedByRoute.map((grp) => (
+              <button
+                key={grp.routeId}
+                type="button"
+                disabled={generatingRouteId === grp.routeId}
+                onClick={() => void handleGenerateBatch(grp.routeId, grp.routeName)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-50"
+              >
+                {generatingRouteId === grp.routeId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ClipboardList className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  Generar hoja · {grp.routeName} ({grp.pendingCount} {grp.pendingCount === 1 ? 'pedido' : 'pedidos'})
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Tabs adaptadas al rol (Admin: 5 · Depósito: 2 · Repartidor: 1) */}
+      {visibleTabs.length > 1 && (
+        <div
+          className={`px-1.5 sm:px-4 border-b border-ivory/10 grid bg-navy/40 ${
+            visibleTabs.length === 5 ? 'grid-cols-5' : visibleTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-1'
+          }`}
+        >
+          {visibleTabs.map((t) => {
             const isVerifyTab = t.id === 'verify';
             const isRouteTab = t.id === 'route';
             const isHistoryTab = t.id === 'history';
@@ -751,31 +1069,40 @@ export default function RouteLogisticsModal({
                     {verifiedOrdersCount}/{data.orders.length}
                   </span>
                 )}
-                {isHistoryTab && closedHistoryOrders.length > 0 && (
+                {isHistoryTab && closedBatches.length > 0 && (
                   <span className="hidden sm:inline px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums bg-emerald-500/15 text-emerald-400 shrink-0">
-                    {closedHistoryOrders.length}
+                    {closedBatches.length}
                   </span>
                 )}
               </button>
             );
           })}
         </div>
+      )}
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-          {loading ? (
-            <div className="py-16 flex items-center justify-center gap-2 text-ivory/50 text-sm">
-              <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando pedidos de la ruta...
-            </div>
-          ) : !data || data.orders.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <Package className="w-8 h-8 text-ivory/25 mx-auto" />
-              <p className="text-sm font-semibold text-ivory/70">Todavía no hay pedidos vinculados a esta ruta</p>
-              <p className="text-xs text-ivory/45">
-                Usá &ldquo;Tomar pedido&rdquo; en las paradas de la ruta o desde Clientes para que aparezcan automáticamente en estas hojas.
-              </p>
-            </div>
-          ) : tab === 'weigh' ? (
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        {loadingBatches || loading ? (
+          <div className="py-16 flex items-center justify-center gap-2 text-ivory/50 text-sm">
+            <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando hojas de depósito...
+          </div>
+        ) : !selectedBatch || !data || data.orders.length === 0 ? (
+          <div className="py-12 text-center space-y-2 max-w-md mx-auto">
+            <Package className="w-8 h-8 text-ivory/25 mx-auto" />
+            <p className="text-sm font-semibold text-ivory/75">
+              {isAdmin
+                ? 'No hay hojas de depósito activas todavía'
+                : 'No tenés hojas activas asignadas en este momento'}
+            </p>
+            <p className="text-xs text-ivory/50">
+              {isAdmin
+                ? unassignedByRoute.length > 0
+                  ? 'Tocá "Generar hoja" arriba para crear la primera hoja numerada con los pedidos en cola.'
+                  : 'Cargá pedidos en tus rutas y luego generá una hoja de depósito para habilitarla al equipo.'
+                : 'Cuando el administrador genere o confirme una hoja en tus rutas asignadas, va a aparecer acá automáticamente.'}
+            </p>
+          </div>
+        ) : tab === 'weigh' ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ivory/60">
@@ -1425,35 +1752,87 @@ export default function RouteLogisticsModal({
                   </div>
                 </div>
               )}
-              {/* Barra compacta y centrada de utilidades (secundaria frente a los pedidos) */}
+              {/* Barra de herramientas de Hoja de Ruta: PDF para papel, Etiquetas, Subir hoja completada (opcional) y Cerrar hoja */}
               {(() => {
-                const readyOrdersCount = data.orders.filter(
-                  (o) => o.items.length > 0 && o.items.every((it) => Boolean(checkedKeys[`${o.id}:${it.index}`])),
-                ).length;
+                const batchMeta = data.batch ?? selectedBatch;
+                const hasSheet = Boolean(batchMeta?.hasCompletedSheet);
                 return (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pb-3 border-b border-ivory/10">
-                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-                      <button
-                        type="button"
-                        onClick={handlePrintFullRouteSheet}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
-                        <span className="truncate">Imprimir PDF</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handlePrintBoxLabels}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
-                      >
-                        <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
-                        <span className="truncate">Etiquetas</span>
-                      </button>
+                  <div className="space-y-2.5 pb-3 border-b border-ivory/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handlePrintFullRouteSheet}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
+                          <span>Descargar / Imprimir PDF</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePrintBoxLabels}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
+                        >
+                          <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
+                          <span>Etiquetas</span>
+                        </button>
+                        {selectedBatch && (
+                          <button
+                            type="button"
+                            disabled={uploadingSheet}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors disabled:opacity-50"
+                          >
+                            {uploadingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 shrink-0" />}
+                            <span>{hasSheet ? 'Reemplazar hoja completada' : 'Subir hoja completada (opcional)'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {isAdmin && selectedBatch && selectedBatch.status !== 'CLOSED' && (
+                        <button
+                          type="button"
+                          disabled={closingBatch}
+                          onClick={() => void handleCloseBatch()}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/80 hover:text-ivory disabled:opacity-50"
+                        >
+                          {closingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5 text-gold" />}
+                          <span>Cerrar hoja</span>
+                        </button>
+                      )}
                     </div>
-                    <span className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-ivory/65 tabular-nums">
-                      <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${readyOrdersCount === data.orders.length && data.orders.length > 0 ? 'text-emerald-500' : 'text-ivory/45'}`} />
-                      {readyOrdersCount} de {data.orders.length} {data.orders.length === 1 ? 'pedido controlado' : 'pedidos controlados'}
-                    </span>
+
+                    {hasSheet && selectedBatch && (
+                      <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-bold text-ivory truncate">{batchMeta?.completedSheetName || 'Hoja completada'}</p>
+                            <p className="text-[10px] text-ivory/60">
+                              Subida por {batchMeta?.completedSheetUploadedBy || 'Operador'}
+                              {batchMeta?.completedSheetUploadedAt ? ` · ${fmtShortTime(batchMeta.completedSheetUploadedAt)}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void handleViewCompletedSheet(selectedBatch.id)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-400"
+                          >
+                            Ver hoja
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCompletedSheet(selectedBatch.id)}
+                            title="Quitar archivo adjunto"
+                            className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/60 hover:text-red-400"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -1514,73 +1893,13 @@ export default function RouteLogisticsModal({
                         </div>
                       </div>
 
-                      {/* Deuda en cuenta corriente (si corresponde) */}
+                      {/* Deuda en cuenta corriente (informativa) */}
                       {order.clientCredit && order.clientCredit.balance > 0 && (
                         <div className="px-4 py-2 bg-amber-500/10 border-b border-ivory/10 flex flex-wrap items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                            Debe {fmtARS(order.clientCredit.balance)} en Cta. Cte.
+                            Saldo en Cta. Cte.: {fmtARS(order.clientCredit.balance)}
                           </span>
-                          {order.clientId && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPayingClientId((prev) => (prev === order.clientId ? null : order.clientId));
-                                setPartialPayAmount(String(Math.round(order.clientCredit!.balance)));
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory"
-                            >
-                              <DollarSign className="w-3.5 h-3.5 text-emerald-500" /> Cobrar / Pago parcial
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {order.clientId && payingClientId === order.clientId && order.clientCredit && (
-                        <div className="mx-4 mt-3 p-3 rounded-xl bg-navy/50 border border-ivory/15 space-y-2">
-                          <p className="text-xs font-bold text-ivory">
-                            Registrar entrega parcial o total · Saldo actual: {fmtARS(order.clientCredit.balance)}
-                          </p>
-                          {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').length > 0 && (
-                            <div className="text-[11px] text-ivory/60 space-y-0.5 max-h-20 overflow-y-auto">
-                              {order.clientCredit.recentMovements.filter((m) => m.type === 'CHARGE').slice(0, 5).map((m) => (
-                                <div key={m.id} className="flex justify-between gap-2">
-                                  <span className="truncate">{m.description || 'Ticket impago'} ({new Date(m.createdAt).toLocaleDateString('es-AR')})</span>
-                                  <span className="tabular-nums font-semibold text-amber-400 shrink-0">{fmtARS(m.amount)}</span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <DecimalInput
-                              inputMode="decimal"
-                              min="1"
-                              value={partialPayAmount}
-                              onChange={(e) => setPartialPayAmount(e.target.value)}
-                              placeholder="Monto entregado"
-                              className="w-32 bg-navy border border-ivory/20 rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
-                            />
-                            {(['CASH', 'TRANSFER', 'CARD'] as const).map((pm) => (
-                              <button
-                                key={pm}
-                                type="button"
-                                onClick={() => setPartialPayMethod(pm)}
-                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
-                                  partialPayMethod === pm ? 'bg-gold text-navy border-gold' : 'bg-navy border-ivory/15 text-ivory/75'
-                                }`}
-                              >
-                                {pm === 'CASH' ? 'Efectivo' : pm === 'TRANSFER' ? 'Transf.' : 'Tarjeta'}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              disabled={savingPartialPay}
-                              onClick={() => handleRegisterRoutePayment(order.clientId!, order.customerName || 'Cliente')}
-                              className="px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
-                            >
-                              {savingPartialPay ? '...' : 'Registrar pago'}
-                            </button>
-                          </div>
                         </div>
                       )}
 
@@ -1658,6 +1977,114 @@ export default function RouteLogisticsModal({
                         })}
                       </div>
 
+                      {/* Informe de cobranza del repartidor (no definitivo — el Admin confirma en Pedidos) */}
+                      {selectedBatch && (
+                        <div className="px-4 py-3 bg-navy/35 border-t border-ivory/10 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold text-ivory/75">
+                              Modo de cobranza (informe para el Admin · opcional)
+                            </p>
+                            {order.driverCollectionReport && (
+                              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                                Informado por {order.driverCollectionReport.reportedByName || 'Repartidor'}
+                                {order.driverCollectionReport.reportedAt ? ` · ${fmtShortTime(order.driverCollectionReport.reportedAt)}` : ''}
+                              </span>
+                            )}
+                          </div>
+                          {(() => {
+                            const draft = driverDrafts[order.id] ?? {
+                              mode: 'FULL' as const,
+                              method: 'CASH' as const,
+                              amount: '',
+                              notes: '',
+                            };
+                            const setDraft = (patch: Partial<typeof draft>) =>
+                              setDriverDrafts((prev) => ({ ...prev, [order.id]: { ...draft, ...patch } }));
+                            return (
+                              <div className="space-y-2">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                  {([
+                                    { key: 'FULL' as const, label: 'Pago completo' },
+                                    { key: 'PARTIAL' as const, label: 'Pago parcial' },
+                                    { key: 'CREDIT_ACCOUNT' as const, label: 'Cuenta corriente' },
+                                    { key: 'UNCOLLECTED' as const, label: 'Sin cobrar' },
+                                  ]).map((opt) => (
+                                    <button
+                                      key={opt.key}
+                                      type="button"
+                                      onClick={() => setDraft({ mode: opt.key })}
+                                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                                        draft.mode === opt.key
+                                          ? 'bg-gold text-navy border-gold'
+                                          : 'bg-navy border-ivory/15 text-ivory/75 hover:border-ivory/30'
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+
+                                {(draft.mode === 'FULL' || draft.mode === 'PARTIAL') && (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {([
+                                      { key: 'CASH' as const, label: 'Efectivo' },
+                                      { key: 'TRANSFER' as const, label: 'Transferencia' },
+                                      { key: 'CARD' as const, label: 'Tarjeta' },
+                                    ]).map((m) => (
+                                      <button
+                                        key={m.key}
+                                        type="button"
+                                        onClick={() => setDraft({ method: m.key })}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                          draft.method === m.key
+                                            ? 'bg-gold/15 border-gold text-gold'
+                                            : 'bg-navy border-ivory/15 text-ivory/70'
+                                        }`}
+                                      >
+                                        {m.label}
+                                      </button>
+                                    ))}
+                                    {draft.mode === 'PARTIAL' && (
+                                      <DecimalInput
+                                        inputMode="decimal"
+                                        min="1"
+                                        value={draft.amount}
+                                        onChange={(e) => setDraft({ amount: e.target.value })}
+                                        placeholder="Monto cobrado"
+                                        className="w-32 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2.5 py-1 text-xs text-ivory outline-none"
+                                      />
+                                    )}
+                                  </div>
+                                )}
+
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={draft.notes}
+                                    onChange={(e) => setDraft({ notes: e.target.value })}
+                                    placeholder="Observación opcional (ej. dejó cheque, no estaba...)"
+                                    className="flex-1 min-w-0 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingDriverOrderId === order.id}
+                                    onClick={() => void handleSaveDriverReport(order)}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50 shrink-0"
+                                  >
+                                    {savingDriverOrderId === order.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Save className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Guardar informe</span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      )}
+
                       {/* Pie discreto: Historial trazable + Etiqueta individual */}
                       <div className="px-4 py-2.5 bg-navy/25 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -1699,6 +2126,62 @@ export default function RouteLogisticsModal({
           )}
         </div>
       </div>
+
+      {/* Modal visor de hoja de ruta completada adjunta (imagen o PDF) */}
+      {viewingSheet && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setViewingSheet(null)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[90dvh] rounded-2xl bg-navy-light border border-ivory/20 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-ivory/10 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ivory truncate">{viewingSheet.name}</p>
+                {viewingSheet.uploadedBy && (
+                  <p className="text-[11px] text-ivory/55">
+                    Subida por {viewingSheet.uploadedBy}
+                    {viewingSheet.uploadedAt ? ` · ${new Date(viewingSheet.uploadedAt).toLocaleString('es-AR')}` : ''}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={viewingSheet.url}
+                  download={viewingSheet.name}
+                  className="px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-extrabold"
+                >
+                  Descargar
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setViewingSheet(null)}
+                  className="p-1.5 rounded-lg text-ivory/60 hover:text-ivory hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-navy/60 flex items-center justify-center">
+              {viewingSheet.mime.startsWith('image/') ? (
+                <img src={viewingSheet.url} alt={viewingSheet.name} className="max-w-full max-h-[75dvh] rounded-lg object-contain" />
+              ) : (
+                <iframe src={viewingSheet.url} title={viewingSheet.name} className="w-full h-[75dvh] rounded-lg bg-white" />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return embedded ? (
+    content
+  ) : (
+    <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+      {content}
     </div>
   );
 }

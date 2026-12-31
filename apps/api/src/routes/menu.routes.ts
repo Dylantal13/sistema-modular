@@ -1968,10 +1968,30 @@ router.get('/orders', async (req: Request, res: Response) => {
 
     const orders = await prisma.menuOrder.findMany({
       where,
+      include: {
+        depositBatch: {
+          select: {
+            id: true,
+            batchNumber: true,
+            status: true,
+            completedSheetName: true,
+            completedSheetUploadedBy: true,
+            completedSheetUploadedAt: true,
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 250,
     });
-    res.json(orders);
+    res.json(orders.map((o) => ({
+      ...o,
+      depositBatch: o.depositBatch
+        ? {
+            ...o.depositBatch,
+            hasCompletedSheet: Boolean(o.depositBatch.completedSheetName),
+          }
+        : null,
+    })));
   } catch (err) {
     console.error('[Menu orders GET]', err);
     res.status(500).json({ error: 'Error al cargar pedidos' });
@@ -2321,6 +2341,18 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
 
       if (status === 'DELIVERED') {
         await awardLoyaltyForMenuOrderTx(tx, { tenantId, menuOrderId: existing.id, createdById: userId });
+        if (existing.depositBatchId) {
+          const siblings = await tx.menuOrder.findMany({
+            where: { tenantId, depositBatchId: existing.depositBatchId, status: { not: 'CANCELLED' } },
+            select: { id: true, status: true, saleId: true },
+          });
+          if (siblings.length > 0 && siblings.every((s) => (s.id === existing.id ? true : s.status === 'DELIVERED') && Boolean(s.saleId))) {
+            await tx.depositBatch.updateMany({
+              where: { id: existing.depositBatchId, tenantId, status: { not: 'CLOSED' } },
+              data: { status: 'CLOSED', closedAt: new Date(), closedByName: 'Cierre automático' },
+            });
+          }
+        }
       } else if (status === 'CANCELLED') {
         await reverseLoyaltyForMenuOrderTx(tx, {
           tenantId,
@@ -2674,6 +2706,19 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
           paymentMethod: hasCredit && !primaryDirect ? 'CREDIT_ACCOUNT' : salePm,
         },
       });
+
+      if (order.depositBatchId && order.status === 'DELIVERED') {
+        const siblings = await tx.menuOrder.findMany({
+          where: { tenantId, depositBatchId: order.depositBatchId, status: { not: 'CANCELLED' } },
+          select: { id: true, status: true, saleId: true },
+        });
+        if (siblings.length > 0 && siblings.every((s) => s.status === 'DELIVERED' && (s.id === order.id ? true : Boolean(s.saleId)))) {
+          await tx.depositBatch.updateMany({
+            where: { id: order.depositBatchId, tenantId, status: { not: 'CLOSED' } },
+            data: { status: 'CLOSED', closedAt: new Date(), closedByName: 'Cierre automático' },
+          });
+        }
+      }
 
       return createdSale;
     });

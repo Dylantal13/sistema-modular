@@ -6,7 +6,7 @@ import { X, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { CustomSelect } from '@/components/ui/CustomSelect';
+import { CustomSelect, CustomMultiSelect } from '@/components/ui/CustomSelect';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 
 export interface CreatedRouteSummary {
@@ -28,6 +28,7 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isTemplate, setIsTemplate] = useState(false);
   const [assignedId, setAssignedId] = useState('');
+  const [depositUserIds, setDepositUserIds] = useState<string[]>([]);
   const [origin, setOrigin] = useState(tenant?.address ?? '');
   const [notes, setNotes] = useState('');
   const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([]);
@@ -47,12 +48,17 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
     setSaving(true);
     try {
       const assigned = employees.find((u) => u.id === assignedId);
+      const depositUsers = employees
+        .filter((u) => depositUserIds.includes(u.id))
+        .map((u) => ({ id: u.id, name: u.name }));
       const { data } = await api.post<CreatedRouteSummary>('/routes', {
         name: name.trim(),
         scheduledDate: isTemplate ? null : (date || null),
         isTemplate,
         assignedUserId: assigned?.id ?? null,
         assignedName: assigned?.name ?? null,
+        depositUserIds: depositUsers.map((u) => u.id),
+        depositUserNames: depositUsers,
         originAddress: origin.trim() || null,
         notes: notes.trim() || null,
       });
@@ -105,7 +111,7 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-semibold text-ivory/60">Responsable / Chofer</label>
+                <label className="text-[11px] font-semibold text-ivory/60">Repartidor</label>
                 <Link href="/employees" className="text-[10px] font-semibold text-gold hover:underline">
                   + Empleados
                 </Link>
@@ -129,6 +135,18 @@ export default function CreateRouteModal({ onClose, onCreated }: Props) {
               )}
             </div>
           </div>
+
+          {employees.length > 0 && (
+            <div>
+              <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Depósito</label>
+              <CustomMultiSelect
+                values={depositUserIds}
+                onChange={setDepositUserIds}
+                placeholder="Seleccionar responsables de depósito..."
+                options={employees.map((u) => ({ value: u.id, label: u.name }))}
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Dirección de salida</label>

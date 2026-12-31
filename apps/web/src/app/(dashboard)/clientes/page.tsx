@@ -96,7 +96,7 @@ export default function ClientsPage() {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (debouncedSearch) params.set('search', debouncedSearch);
       if (routeFilter) params.set('routeId', routeFilter);
-      const { data } = await api.get(`/clients?${params}`);
+      const { data } = await api.get(`/clients?${params}`, { headers: { 'x-no-cache': '1' } });
       setClients(data.clients);
       setTotal(data.total);
       if (data.loyalty) setLoyaltyMeta(data.loyalty);

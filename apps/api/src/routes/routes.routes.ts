@@ -145,30 +145,39 @@ const stopInputSchema = z.object({
   notes:           z.string().trim().max(400).optional().nullable(),
 });
 
+const depositUserItemSchema = z.object({
+  id:   z.string().min(1),
+  name: z.string().trim().min(1).max(100),
+});
+
 const createRouteSchema = z.object({
-  name:           z.string().trim().min(1).max(120),
-  scheduledDate:  z.string().optional().nullable(),
-  isTemplate:     z.boolean().optional().default(false),
-  assignedUserId: z.string().optional().nullable(),
-  assignedName:   z.string().trim().max(100).optional().nullable(),
-  priceListId:    z.string().optional().nullable(),
-  priceListName:  z.string().trim().max(80).optional().nullable(),
-  originAddress:  z.string().trim().max(260).optional().nullable(),
-  notes:          z.string().trim().max(500).optional().nullable(),
-  stops:          z.array(stopInputSchema).optional().default([]),
+  name:             z.string().trim().min(1).max(120),
+  scheduledDate:    z.string().optional().nullable(),
+  isTemplate:       z.boolean().optional().default(false),
+  assignedUserId:   z.string().optional().nullable(),
+  assignedName:     z.string().trim().max(100).optional().nullable(),
+  depositUserIds:   z.array(z.string().min(1)).optional().nullable(),
+  depositUserNames: z.array(depositUserItemSchema).optional().nullable(),
+  priceListId:      z.string().optional().nullable(),
+  priceListName:    z.string().trim().max(80).optional().nullable(),
+  originAddress:    z.string().trim().max(260).optional().nullable(),
+  notes:            z.string().trim().max(500).optional().nullable(),
+  stops:            z.array(stopInputSchema).optional().default([]),
 });
 
 const updateRouteSchema = z.object({
-  name:           z.string().trim().min(1).max(120).optional(),
-  scheduledDate:  z.string().optional().nullable(),
-  isTemplate:     z.boolean().optional(),
-  status:         z.enum(['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
-  assignedUserId: z.string().optional().nullable(),
-  assignedName:   z.string().trim().max(100).optional().nullable(),
-  priceListId:    z.string().optional().nullable(),
-  priceListName:  z.string().trim().max(80).optional().nullable(),
-  originAddress:  z.string().trim().max(260).optional().nullable(),
-  notes:          z.string().trim().max(500).optional().nullable(),
+  name:             z.string().trim().min(1).max(120).optional(),
+  scheduledDate:    z.string().optional().nullable(),
+  isTemplate:       z.boolean().optional(),
+  status:           z.enum(['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  assignedUserId:   z.string().optional().nullable(),
+  assignedName:     z.string().trim().max(100).optional().nullable(),
+  depositUserIds:   z.array(z.string().min(1)).optional().nullable(),
+  depositUserNames: z.array(depositUserItemSchema).optional().nullable(),
+  priceListId:      z.string().optional().nullable(),
+  priceListName:    z.string().trim().max(80).optional().nullable(),
+  originAddress:    z.string().trim().max(260).optional().nullable(),
+  notes:            z.string().trim().max(500).optional().nullable(),
 });
 
 const updateStopSchema = z.object({
@@ -184,6 +193,377 @@ const updateStopSchema = z.object({
 });
 
 const isAdminRole = (role?: string) => role === 'ADMIN' || role === 'FRANCHISE_ADMIN';
+
+function getRouteUserRoles(
+  route: { assignedUserId?: string | null; depositUserIds?: unknown },
+  userId: string,
+  role?: string,
+) {
+  const isAdmin = isAdminRole(role);
+  const depositIds = Array.isArray(route.depositUserIds)
+    ? (route.depositUserIds as unknown[]).map((x) => String(x))
+    : [];
+  const hasAnyAssignment = Boolean(route.assignedUserId) || depositIds.length > 0;
+  const isDriver = route.assignedUserId === userId || (!isAdmin && !hasAnyAssignment);
+  const isDeposit = depositIds.includes(userId) || (!isAdmin && !hasAnyAssignment);
+  return { isAdmin, isDriver, isDeposit };
+}
+
+// GET /api/routes/deposit-batches — Listar hojas de depósito activas, historial y pedidos nuevos sin hoja
+router.get('/deposit-batches', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    const isAdmin = isAdminRole(role);
+
+    const [routes, batches, unassignedOrders] = await Promise.all([
+      prisma.deliveryRoute.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          name: true,
+          assignedUserId: true,
+          assignedName: true,
+          depositUserIds: true,
+          depositUserNames: true,
+          stops: { select: { orderId: true } },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.depositBatch.findMany({
+        where: {
+          tenantId,
+          status: isAdmin ? { in: ['OPEN', 'DISPATCHED', 'CLOSED'] } : { in: ['OPEN', 'DISPATCHED'] },
+        },
+        include: {
+          route: {
+            select: {
+              id: true,
+              name: true,
+              assignedUserId: true,
+              assignedName: true,
+              depositUserIds: true,
+              depositUserNames: true,
+              deletedAt: true,
+            },
+          },
+          orders: {
+            where: { status: { not: 'CANCELLED' } },
+            select: {
+              id: true,
+              orderNumber: true,
+              status: true,
+              saleId: true,
+              driverCollectionReport: true,
+            },
+          },
+        },
+        orderBy: [{ batchNumber: 'desc' }],
+        take: 100,
+      }),
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          depositBatchId: null,
+          status: { in: ['PENDING', 'PREPARING', 'READY'] },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          routeId: true,
+          customerName: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    // Mapear pedidos sin hoja a su ruta (por order.routeId o por parada vinculada)
+    const routeByOrderId = new Map<string, string>();
+    for (const r of routes) {
+      for (const s of r.stops) {
+        if (s.orderId && !routeByOrderId.has(s.orderId)) {
+          routeByOrderId.set(s.orderId, r.id);
+        }
+      }
+    }
+
+    const unassignedMap = new Map<string, { routeId: string; routeName: string; pendingCount: number; orderNumbers: number[] }>();
+    const routeNameById = new Map(routes.map((r) => [r.id, r.name]));
+    for (const o of unassignedOrders) {
+      const rId = o.routeId || routeByOrderId.get(o.id);
+      if (!rId || !routeNameById.has(rId)) continue;
+      const cur = unassignedMap.get(rId) ?? {
+        routeId: rId,
+        routeName: routeNameById.get(rId)!,
+        pendingCount: 0,
+        orderNumbers: [],
+      };
+      cur.pendingCount += 1;
+      cur.orderNumbers.push(o.orderNumber);
+      unassignedMap.set(rId, cur);
+    }
+
+    const formattedBatches = batches
+      .filter((b) => b.route && !b.route.deletedAt && b.orders.length > 0)
+      .map((b) => {
+        const myRoles = getRouteUserRoles(b.route, userId, role);
+        const reportedCount = b.orders.filter((o) => Boolean(o.driverCollectionReport)).length;
+        const deliveredCount = b.orders.filter((o) => o.status === 'DELIVERED').length;
+        const paidCount = b.orders.filter((o) => Boolean(o.saleId)).length;
+        return {
+          id: b.id,
+          batchNumber: b.batchNumber,
+          routeId: b.routeId,
+          routeName: b.route.name,
+          assignedUserId: b.route.assignedUserId,
+          assignedName: b.route.assignedName,
+          depositUserNames: Array.isArray(b.route.depositUserNames) ? b.route.depositUserNames : [],
+          status: b.status as 'OPEN' | 'DISPATCHED' | 'CLOSED',
+          orderCount: b.orders.length,
+          reportedCount,
+          deliveredCount,
+          paidCount,
+          createdAt: b.createdAt,
+          createdByName: b.createdByName,
+          confirmedAt: b.confirmedAt,
+          confirmedByName: b.confirmedByName,
+          closedAt: b.closedAt,
+          closedByName: b.closedByName,
+          hasCompletedSheet: Boolean(b.completedSheetUrl),
+          completedSheetName: b.completedSheetName,
+          completedSheetMime: b.completedSheetMime,
+          completedSheetUploadedBy: b.completedSheetUploadedBy,
+          completedSheetUploadedAt: b.completedSheetUploadedAt,
+          myRoles,
+        };
+      })
+      .filter((b) => {
+        if (b.myRoles.isAdmin) return true;
+        if (b.status === 'OPEN') return b.myRoles.isDeposit;
+        if (b.status === 'DISPATCHED') return b.myRoles.isDriver;
+        return false;
+      });
+
+    res.json({
+      batches: formattedBatches,
+      unassignedByRoute: isAdmin ? Array.from(unassignedMap.values()) : [],
+    });
+  } catch (err) {
+    console.error('[GET /api/routes/deposit-batches]', err);
+    res.status(500).json({ error: 'Error al cargar hojas de depósito' });
+  }
+});
+
+// POST /api/routes/deposit-batches/:batchId/close — Admin cierra manualmente una hoja y la pasa al Historial
+router.post('/deposit-batches/:batchId/close', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo el administrador puede cerrar hojas de depósito.' });
+      return;
+    }
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja de depósito no encontrada.' }); return; }
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const updated = await prisma.depositBatch.update({
+      where: { id: batch.id },
+      data: {
+        status: 'CLOSED',
+        closedAt: new Date(),
+        closedByName: actor?.name ?? 'Administrador',
+      },
+    });
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: batch.routeId, actorId: userId });
+    res.json({ ok: true, batch: updated });
+  } catch (err) {
+    console.error('[POST /api/routes/deposit-batches/:batchId/close]', err);
+    res.status(500).json({ error: 'No se pudo cerrar la hoja' });
+  }
+});
+
+// GET /api/routes/deposit-batches/:batchId/completed-sheet — Descargar/ver la hoja de ruta completada adjunta
+router.get('/deposit-batches/:batchId/completed-sheet', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+      include: { route: { select: { assignedUserId: true, depositUserIds: true } } },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja no encontrada.' }); return; }
+    const roles = getRouteUserRoles(batch.route, userId, role);
+    if (!roles.isAdmin && !roles.isDriver) {
+      res.status(403).json({ error: 'No tenés permiso para ver este archivo.' });
+      return;
+    }
+    if (!batch.completedSheetUrl) {
+      res.status(404).json({ error: 'Esta hoja no tiene archivo adjunto.' });
+      return;
+    }
+    res.json({
+      url: batch.completedSheetUrl,
+      name: batch.completedSheetName,
+      mime: batch.completedSheetMime,
+      uploadedBy: batch.completedSheetUploadedBy,
+      uploadedAt: batch.completedSheetUploadedAt,
+    });
+  } catch (err) {
+    console.error('[GET /api/routes/deposit-batches/:batchId/completed-sheet]', err);
+    res.status(500).json({ error: 'Error al obtener la hoja adjunta' });
+  }
+});
+
+// POST /api/routes/deposit-batches/:batchId/completed-sheet — Subir foto/PDF opcional de la hoja de ruta completada a mano
+router.post('/deposit-batches/:batchId/completed-sheet', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    const parsed = z.object({
+      dataUrl: z.string().min(20).max(8_500_000),
+      fileName: z.string().trim().min(1).max(180),
+      mimeType: z.string().trim().min(3).max(80),
+    }).parse(req.body);
+
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+      include: { route: { select: { assignedUserId: true, depositUserIds: true } } },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja de depósito no encontrada.' }); return; }
+    const roles = getRouteUserRoles(batch.route, userId, role);
+    if (!roles.isAdmin && !roles.isDriver) {
+      res.status(403).json({ error: 'Solo el repartidor asignado o el administrador pueden subir la hoja completada.' });
+      return;
+    }
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const now = new Date();
+    await prisma.depositBatch.update({
+      where: { id: batch.id },
+      data: {
+        completedSheetUrl: parsed.dataUrl,
+        completedSheetName: parsed.fileName,
+        completedSheetMime: parsed.mimeType,
+        completedSheetUploadedBy: actor?.name ?? 'Operador',
+        completedSheetUploadedAt: now,
+      },
+    });
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: batch.routeId, actorId: userId });
+    res.json({
+      ok: true,
+      completedSheetName: parsed.fileName,
+      completedSheetMime: parsed.mimeType,
+      completedSheetUploadedBy: actor?.name ?? 'Operador',
+      completedSheetUploadedAt: now.toISOString(),
+    });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Archivo inválido o demasiado grande (máx. 6 MB).' }); return; }
+    console.error('[POST /api/routes/deposit-batches/:batchId/completed-sheet]', err);
+    res.status(500).json({ error: 'No se pudo subir la hoja completada' });
+  }
+});
+
+// DELETE /api/routes/deposit-batches/:batchId/completed-sheet — Quitar hoja adjunta
+router.delete('/deposit-batches/:batchId/completed-sheet', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+      include: { route: { select: { assignedUserId: true, depositUserIds: true } } },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja no encontrada.' }); return; }
+    const roles = getRouteUserRoles(batch.route, userId, role);
+    if (!roles.isAdmin && !roles.isDriver) {
+      res.status(403).json({ error: 'Sin permiso para eliminar este archivo.' });
+      return;
+    }
+    await prisma.depositBatch.update({
+      where: { id: batch.id },
+      data: {
+        completedSheetUrl: null,
+        completedSheetName: null,
+        completedSheetMime: null,
+        completedSheetUploadedBy: null,
+        completedSheetUploadedAt: null,
+      },
+    });
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: batch.routeId, actorId: userId });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[DELETE /api/routes/deposit-batches/:batchId/completed-sheet]', err);
+    res.status(500).json({ error: 'No se pudo quitar la hoja adjunta' });
+  }
+});
+
+// PATCH /api/routes/deposit-batches/:batchId/orders/:orderId/driver-report — Repartidor informa cobranza (no definitivo)
+router.patch('/deposit-batches/:batchId/orders/:orderId/driver-report', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    const parsed = z.object({
+      mode: z.enum(['FULL', 'PARTIAL', 'CREDIT_ACCOUNT', 'UNCOLLECTED']),
+      method: z.enum(['CASH', 'TRANSFER', 'CARD', 'OTHER']).optional().nullable(),
+      amount: z.number().min(0).optional().nullable(),
+      notes: z.string().trim().max(300).optional().nullable(),
+    }).parse(req.body);
+
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+      include: { route: { select: { id: true, name: true, assignedUserId: true, depositUserIds: true } } },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja no encontrada.' }); return; }
+    const roles = getRouteUserRoles(batch.route, userId, role);
+    if (!roles.isAdmin && !roles.isDriver) {
+      res.status(403).json({ error: 'Solo el repartidor asignado o el administrador pueden informar cobranza.' });
+      return;
+    }
+
+    const order = await prisma.menuOrder.findFirst({
+      where: { id: req.params.orderId, tenantId, depositBatchId: batch.id },
+    });
+    if (!order) { res.status(404).json({ error: 'Pedido no encontrado en esta hoja.' }); return; }
+
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const nowIso = new Date().toISOString();
+    const report = {
+      mode: parsed.mode,
+      method: parsed.mode === 'FULL' || parsed.mode === 'PARTIAL' ? (parsed.method ?? 'CASH') : null,
+      amount: parsed.mode === 'PARTIAL' ? (parsed.amount ?? 0) : parsed.mode === 'FULL' ? Number(order.total) : 0,
+      notes: parsed.notes || null,
+      reportedById: userId,
+      reportedByName: actor?.name ?? 'Repartidor',
+      reportedAt: nowIso,
+    };
+
+    const modeLabels: Record<string, string> = {
+      FULL: 'Pago completo',
+      PARTIAL: 'Pago parcial',
+      CREDIT_ACCOUNT: 'Cuenta corriente',
+      UNCOLLECTED: 'Sin cobrar / No entregado',
+    };
+    const prevHistory = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
+    const nextHistory = [
+      ...prevHistory,
+      {
+        at: nowIso,
+        action: 'DRIVER_COLLECTION_REPORT',
+        actor: report.reportedByName,
+        detail: `Repartidor informó: ${modeLabels[parsed.mode]}${report.method ? ` (${report.method})` : ''}${parsed.mode === 'PARTIAL' && report.amount ? ` $${report.amount}` : ''}${report.notes ? ` · ${report.notes}` : ''}`,
+      },
+    ];
+
+    await prisma.menuOrder.update({
+      where: { id: order.id },
+      data: {
+        driverCollectionReport: report as any,
+        auditHistory: nextHistory as any,
+      },
+    });
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
+    res.json({ ok: true, driverCollectionReport: report });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de cobranza inválidos.' }); return; }
+    console.error('[PATCH /driver-report]', err);
+    res.status(500).json({ error: 'No se pudo guardar el informe de cobranza' });
+  }
+});
 
 // GET /api/routes — Listar rutas del comercio (enriqueciendo pedidos/comprobantes vinculados)
 router.get('/', async (req: Request, res: Response) => {
@@ -340,6 +720,8 @@ router.post('/', async (req: Request, res: Response) => {
         isTemplate: data.isTemplate,
         assignedUserId: data.assignedUserId || null,
         assignedName: data.assignedName || null,
+        depositUserIds: data.depositUserIds && data.depositUserIds.length > 0 ? (data.depositUserIds as any) : undefined,
+        depositUserNames: data.depositUserNames && data.depositUserNames.length > 0 ? (data.depositUserNames as any) : undefined,
         priceListId: data.priceListId || null,
         priceListName: data.priceListName || null,
         originAddress: data.originAddress || null,
@@ -456,6 +838,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(data.assignedUserId !== undefined ? { assignedUserId: data.assignedUserId } : {}),
         ...(data.assignedName !== undefined ? { assignedName: data.assignedName } : {}),
+        ...(data.depositUserIds !== undefined ? { depositUserIds: (data.depositUserIds ?? []) as any } : {}),
+        ...(data.depositUserNames !== undefined ? { depositUserNames: (data.depositUserNames ?? []) as any } : {}),
         ...(data.priceListId !== undefined ? { priceListId: data.priceListId } : {}),
         ...(data.priceListName !== undefined ? { priceListName: data.priceListName } : {}),
         ...(data.originAddress !== undefined
@@ -921,14 +1305,99 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
 });
 
 // GET /api/routes/:id/load-sheet — Hoja de Carga (solo pesables + completa), Hoja de Ruta y deuda por cliente
+// POST /api/routes/:id/deposit-batches — Admin genera una nueva Hoja de Depósito numerada con los pedidos en cola de la ruta
+router.post('/:id/deposit-batches', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo el administrador puede generar hojas de depósito.' });
+      return;
+    }
+    const route = await prisma.deliveryRoute.findFirst({
+      where: { id: req.params.id, tenantId, deletedAt: null },
+      include: { stops: { select: { orderId: true } } },
+    });
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada.' }); return; }
+
+    const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
+    const [pendingOrders, actor] = await Promise.all([
+      prisma.menuOrder.findMany({
+        where: {
+          tenantId,
+          depositBatchId: null,
+          status: { in: ['PENDING', 'PREPARING', 'READY'] },
+          OR: [
+            { routeId: route.id },
+            ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    ]);
+
+    if (pendingOrders.length === 0) {
+      res.status(400).json({ error: 'No hay pedidos nuevos sin hoja en esta ruta.' });
+      return;
+    }
+
+    const batch = await prisma.$transaction(async (tx) => {
+      const agg = await tx.depositBatch.aggregate({
+        where: { tenantId },
+        _max: { batchNumber: true },
+      });
+      const nextNum = (agg._max.batchNumber ?? 0) + 1;
+      const created = await tx.depositBatch.create({
+        data: {
+          tenantId,
+          routeId: route.id,
+          batchNumber: nextNum,
+          status: 'OPEN',
+          createdByName: actor?.name ?? 'Administrador',
+        },
+      });
+      await tx.menuOrder.updateMany({
+        where: { id: { in: pendingOrders.map((o) => o.id) }, tenantId },
+        data: {
+          depositBatchId: created.id,
+          routeId: route.id,
+          routeName: route.name,
+        },
+      });
+      return created;
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
+    res.status(201).json({
+      id: batch.id,
+      batchNumber: batch.batchNumber,
+      routeId: route.id,
+      routeName: route.name,
+      status: batch.status,
+      orderCount: pendingOrders.length,
+    });
+  } catch (err) {
+    console.error('[POST /api/routes/:id/deposit-batches]', err);
+    res.status(500).json({ error: 'No se pudo generar la hoja de depósito' });
+  }
+});
+
 router.get('/:id/load-sheet', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
     const route = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
       include: { stops: { orderBy: { sortOrder: 'asc' } } },
     });
     if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+
+    const myRoles = getRouteUserRoles(route, userId, role);
+    const batchIdRaw = typeof req.query.batchId === 'string' && req.query.batchId.trim() ? req.query.batchId.trim() : undefined;
+    const activeBatch = batchIdRaw
+      ? await prisma.depositBatch.findFirst({
+          where: { id: batchIdRaw, tenantId, routeId: route.id },
+        })
+      : null;
 
     const fromRaw = typeof req.query.from === 'string' && req.query.from.trim() ? req.query.from.trim() : undefined;
     const toRaw = typeof req.query.to === 'string' && req.query.to.trim() ? req.query.to.trim() : undefined;
@@ -944,15 +1413,21 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
 
     const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
     const orders = await prisma.menuOrder.findMany({
-      where: {
-        tenantId,
-        status: { not: 'CANCELLED' },
-        ...(createdAtFilter.gte || createdAtFilter.lte ? { createdAt: createdAtFilter } : {}),
-        OR: [
-          { routeId: route.id },
-          ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
-        ],
-      },
+      where: activeBatch
+        ? {
+            tenantId,
+            depositBatchId: activeBatch.id,
+            status: { not: 'CANCELLED' },
+          }
+        : {
+            tenantId,
+            status: { not: 'CANCELLED' },
+            ...(createdAtFilter.gte || createdAtFilter.lte ? { createdAt: createdAtFilter } : {}),
+            OR: [
+              { routeId: route.id },
+              ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
+            ],
+          },
       orderBy: { createdAt: 'asc' },
     });
 
@@ -1173,6 +1648,8 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
         weighablesComplete,
         nonWeighablesComplete,
         isReadyForRouteSheet,
+        depositBatchId: o.depositBatchId ?? null,
+        driverCollectionReport: o.driverCollectionReport ?? null,
         clientCredit: o.clientId ? (creditByClient.get(o.clientId) ?? null) : null,
       };
     });
@@ -1189,6 +1666,25 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
           clientCredit: s.clientId ? (creditByClient.get(s.clientId) ?? null) : null,
         })),
       },
+      batch: activeBatch
+        ? {
+            id: activeBatch.id,
+            batchNumber: activeBatch.batchNumber,
+            status: activeBatch.status,
+            createdAt: activeBatch.createdAt,
+            createdByName: activeBatch.createdByName,
+            confirmedAt: activeBatch.confirmedAt,
+            confirmedByName: activeBatch.confirmedByName,
+            closedAt: activeBatch.closedAt,
+            closedByName: activeBatch.closedByName,
+            hasCompletedSheet: Boolean(activeBatch.completedSheetUrl),
+            completedSheetName: activeBatch.completedSheetName,
+            completedSheetMime: activeBatch.completedSheetMime,
+            completedSheetUploadedBy: activeBatch.completedSheetUploadedBy,
+            completedSheetUploadedAt: activeBatch.completedSheetUploadedAt,
+          }
+        : null,
+      myRoles,
       orders: enrichedOrders,
       weighableSummary: Array.from(weighableMap.values()).sort(sortByLocation),
       nonWeighableSummary: Array.from(nonWeighableMap.values()).sort(sortByLocation),
@@ -1514,6 +2010,27 @@ router.post('/:id/confirm-sheet', async (req: Request, res: Response) => {
       }),
     );
 
+    // Si los pedidos confirmados pertenecen a un DepositBatch y todos los pedidos de ese lote ya quedaron confirmados, pasarlo a DISPATCHED
+    const affectedBatchIds = Array.from(
+      new Set(orders.map((o) => o.depositBatchId).filter((id): id is string => Boolean(id))),
+    );
+    for (const bId of affectedBatchIds) {
+      const batchOrders = await prisma.menuOrder.findMany({
+        where: { tenantId, depositBatchId: bId, status: { not: 'CANCELLED' } },
+        select: { weighingStatus: true },
+      });
+      if (batchOrders.length > 0 && batchOrders.every((bo) => bo.weighingStatus === 'CONFIRMED')) {
+        await prisma.depositBatch.updateMany({
+          where: { id: bId, tenantId, status: 'OPEN' },
+          data: {
+            status: 'DISPATCHED',
+            confirmedAt: now,
+            confirmedByName: actorName,
+          },
+        });
+      }
+    }
+
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
     res.json({
       confirmedCount: orders.length,
@@ -1582,6 +2099,27 @@ router.post('/:id/confirm-load', async (req: Request, res: Response) => {
         });
       }),
     );
+
+    // Si los pedidos confirmados pertenecen a un DepositBatch y todos los pedidos de ese lote ya quedaron confirmados, pasarlo a DISPATCHED
+    const affectedBatchIds = Array.from(
+      new Set(orders.map((o) => o.depositBatchId).filter((id): id is string => Boolean(id))),
+    );
+    for (const bId of affectedBatchIds) {
+      const batchOrders = await prisma.menuOrder.findMany({
+        where: { tenantId, depositBatchId: bId, status: { not: 'CANCELLED' } },
+        select: { weighingStatus: true },
+      });
+      if (batchOrders.length > 0 && batchOrders.every((bo) => bo.weighingStatus === 'CONFIRMED')) {
+        await prisma.depositBatch.updateMany({
+          where: { id: bId, tenantId, status: 'OPEN' },
+          data: {
+            status: 'DISPATCHED',
+            confirmedAt: now,
+            confirmedByName: actorName,
+          },
+        });
+      }
+    }
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
     res.json({ ok: true, confirmedCount: orders.length });

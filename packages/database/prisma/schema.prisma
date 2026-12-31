@@ -275,6 +275,7 @@ model Tenant {
   clientNotes          ClientNote[]
   deliveryRoutes       DeliveryRoute[]
   deliveryRouteStops   DeliveryRouteStop[]
+  depositBatches       DepositBatch[]
 
   @@index([franchiseId])
   @@map("tenants")
@@ -1627,6 +1628,10 @@ model MenuOrder {
   confirmedByName String?
   /// Historial de eventos del pedido [{ at, action, actor, detail }]
   auditHistory    Json?
+  /// Lote / Hoja de Depósito asignada al pedido (null = en cola sin generar hoja)
+  depositBatchId  String?
+  /// Reporte no definitivo de cobranza informado por el repartidor en Hoja de Ruta
+  driverCollectionReport Json?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -1634,11 +1639,13 @@ model MenuOrder {
   client       Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
   table        RestaurantTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
   tableSession TableSession?    @relation(fields: [tableSessionId], references: [id], onDelete: SetNull)
+  depositBatch DepositBatch?    @relation(fields: [depositBatchId], references: [id], onDelete: SetNull)
   pointLedgers PointLedger[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, tableSessionId])
   @@index([tenantId, clientId])
+  @@index([depositBatchId])
   @@map("menu_orders")
 }
 
@@ -2619,24 +2626,58 @@ model DeliveryRoute {
   isTemplate     Boolean   @default(false)
   /// PLANNED | IN_PROGRESS | COMPLETED | CANCELLED
   status         String    @default("PLANNED")
-  assignedUserId String?
-  assignedName   String?
-  priceListId    String?
-  priceListName  String?
-  originAddress  String?
-  originLat      Float?
-  originLng      Float?
-  notes          String?   @db.Text
-  deletedAt      DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  assignedUserId   String?
+  assignedName     String?
+  /// Usuarios de depósito asignados a esta ruta/zona (array de userIds y resumen [{ id, name }])
+  depositUserIds   Json?
+  depositUserNames Json?
+  priceListId      String?
+  priceListName    String?
+  originAddress    String?
+  originLat        Float?
+  originLng        Float?
+  notes            String?   @db.Text
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  stops  DeliveryRouteStop[]
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stops          DeliveryRouteStop[]
+  depositBatches DepositBatch[]
 
   @@index([tenantId, createdAt])
   @@index([tenantId, status])
   @@map("delivery_routes")
+}
+
+model DepositBatch {
+  id                       String    @id @default(cuid())
+  tenantId                 String
+  routeId                  String
+  batchNumber              Int
+  /// OPEN (armado en depósito) | DISPATCHED (confirmada, solo Hoja de Ruta para repartidor) | CLOSED (archivada en historial)
+  status                   String    @default("OPEN")
+  createdByName            String?
+  confirmedAt              DateTime?
+  confirmedByName          String?
+  closedAt                 DateTime?
+  closedByName             String?
+  completedSheetUrl        String?   @db.Text
+  completedSheetName       String?
+  completedSheetMime       String?
+  completedSheetUploadedBy String?
+  completedSheetUploadedAt DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  route  DeliveryRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  orders MenuOrder[]
+
+  @@unique([tenantId, batchNumber])
+  @@index([tenantId, status, createdAt])
+  @@index([routeId, status])
+  @@map("deposit_batches")
 }
 
 model DeliveryRouteStop {

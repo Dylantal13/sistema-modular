@@ -22,11 +22,22 @@ export interface RouteCollectStop {
   } | null;
 }
 
+export interface DriverCollectionReport {
+  mode: 'FULL' | 'PARTIAL' | 'CREDIT_ACCOUNT' | 'UNCOLLECTED';
+  method?: 'CASH' | 'TRANSFER' | 'CARD' | 'OTHER' | null;
+  amount?: number | null;
+  notes?: string | null;
+  reportedById?: string;
+  reportedByName?: string;
+  reportedAt?: string;
+}
+
 interface Props {
   routeId?: string;
   orderId?: string;
   stop: RouteCollectStop;
   disabledPaymentMethods: string[];
+  driverReport?: DriverCollectionReport | null;
   onClose: () => void;
   onCollected: () => void;
 }
@@ -45,6 +56,7 @@ export default function RouteCollectModal({
   orderId,
   stop,
   disabledPaymentMethods,
+  driverReport,
   onClose,
   onCollected,
 }: Props) {
@@ -57,11 +69,24 @@ export default function RouteCollectModal({
   );
   const canUseCredit = Boolean(stop.clientId) && !disabledSet.has('CREDIT_ACCOUNT');
 
-  const [mode, setMode] = useState<CollectMode>('FULL');
-  const [method, setMethod] = useState<DirectPayMethod>(directMethods[0]?.key ?? 'CASH');
-  const [partialAmount, setPartialAmount] = useState('');
+  const initialMode: CollectMode =
+    driverReport?.mode === 'CREDIT_ACCOUNT' && canUseCredit
+      ? 'CREDIT'
+      : driverReport?.mode === 'PARTIAL' && canUseCredit
+        ? 'PARTIAL'
+        : 'FULL';
+  const initialMethod: DirectPayMethod =
+    driverReport?.method && directMethods.some((m) => m.key === driverReport.method)
+      ? (driverReport.method as DirectPayMethod)
+      : (directMethods[0]?.key ?? 'CASH');
+
+  const [mode, setMode] = useState<CollectMode>(initialMode);
+  const [method, setMethod] = useState<DirectPayMethod>(initialMethod);
+  const [partialAmount, setPartialAmount] = useState(
+    driverReport?.mode === 'PARTIAL' && driverReport.amount ? String(driverReport.amount) : '',
+  );
   const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(driverReport?.notes ?? '');
   const [submitting, setSubmitting] = useState(false);
 
   const parsedPartial = Math.round((parseFloat(partialAmount) || 0) * 100) / 100;
@@ -147,6 +172,19 @@ export default function RouteCollectModal({
             <X className="w-4 h-4" />
           </button>
         </div>
+        {driverReport && (
+          <div className="px-5 py-2.5 bg-sky-500/10 border-b border-sky-500/25 text-xs text-ivory/85">
+            <span className="font-bold text-sky-400">Informado por {driverReport.reportedByName || 'Repartidor'}:</span>{' '}
+            {driverReport.mode === 'FULL'
+              ? `Pago completo (${driverReport.method === 'TRANSFER' ? 'Transferencia' : driverReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo'})`
+              : driverReport.mode === 'PARTIAL'
+                ? `Pago parcial ${driverReport.amount ? fmtARS(driverReport.amount) : ''} (${driverReport.method === 'TRANSFER' ? 'Transferencia' : driverReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo'}) + Cta. Cte.`
+                : driverReport.mode === 'CREDIT_ACCOUNT'
+                  ? 'Cuenta corriente'
+                  : 'Sin cobrar / No entregado'}
+            {driverReport.notes ? ` · "${driverReport.notes}"` : ''}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
           {/* Resumen de monto */}

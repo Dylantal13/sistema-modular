@@ -69,6 +69,25 @@ interface MenuOrder {
   deliveryZone?: string | null;
   routeId?: string | null;
   routeName?: string | null;
+  depositBatchId?: string | null;
+  depositBatch?: {
+    id: string;
+    batchNumber: number;
+    status: string;
+    hasCompletedSheet?: boolean;
+    completedSheetName?: string | null;
+    completedSheetUploadedBy?: string | null;
+    completedSheetUploadedAt?: string | null;
+  } | null;
+  driverCollectionReport?: {
+    mode: 'FULL' | 'PARTIAL' | 'CREDIT_ACCOUNT' | 'UNCOLLECTED';
+    method?: 'CASH' | 'TRANSFER' | 'CARD' | 'OTHER' | null;
+    amount?: number | null;
+    notes?: string | null;
+    reportedById?: string;
+    reportedByName?: string;
+    reportedAt?: string;
+  } | null;
   weighingStatus?: string | null;
   confirmedAt?: string | null;
   deliveryNotes?: string | null;
@@ -299,6 +318,19 @@ export default function MonitorPedidosPage() {
   const [docArcaType, setDocArcaType] = useState<'AFIP_B' | 'AFIP_A' | 'AFIP_C'>('AFIP_B');
   const [docConfirmBusy, setDocConfirmBusy] = useState(false);
   const [collectOrder, setCollectOrder] = useState<MenuOrder | null>(null);
+  const [viewingBatchSheet, setViewingBatchSheet] = useState<{ url: string; name: string; mime: string; uploadedBy?: string | null; uploadedAt?: string | null } | null>(null);
+
+  const handleOpenBatchSheet = async (batchId: string) => {
+    try {
+      const { data: res } = await api.get<{ url: string; name: string; mime: string; uploadedBy?: string; uploadedAt?: string }>(
+        `/routes/deposit-batches/${batchId}/completed-sheet`,
+        { headers: { 'x-no-cache': '1' } },
+      );
+      setViewingBatchSheet(res);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo abrir la hoja adjunta');
+    }
+  };
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const isAdminUser = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const tenantTaxCond = (tenant as { taxCondition?: string | null } | null)?.taxCondition ?? null;
@@ -1123,6 +1155,21 @@ export default function MonitorPedidosPage() {
     </div>
   );
 
+  // Vista simplificada y 100% responsive para Empleados (Depósito / Repartidor):
+  // Solo muestra las Hojas activas centradas en pantalla para intercambiar entre grupos de hojas.
+  if (!isAdminUser && !isGastro) {
+    return (
+      <div className="space-y-4 bg-navy min-h-full py-1">
+        <RouteLogisticsModal
+          embedded
+          storeName={tenant?.name ?? 'Comercio'}
+          isAdmin={false}
+          onUpdated={() => void loadOrders(true)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       ref={kdsRef}
@@ -1153,14 +1200,17 @@ export default function MonitorPedidosPage() {
             </div>
 
             <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-              {routesWithPendingOrders.length > 0 && (
+              {(routesWithPendingOrders.length > 0 || availableRoutes.length > 0) && (
                 <button
                   type="button"
                   onClick={() => {
-                    const target = routesWithPendingOrders.find((r) => r.id === routeFilter) ?? routesWithPendingOrders[0];
+                    const target =
+                      routesWithPendingOrders.find((r) => r.id === routeFilter) ??
+                      routesWithPendingOrders[0] ??
+                      availableRoutes[0];
                     if (target) setLogisticsRoute(target);
                   }}
-                  title="Hojas de Depósito (rutas con pedidos pendientes)"
+                  title="Hojas de Depósito"
                   aria-label="Hojas de Depósito"
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors shrink-0"
                 >
@@ -1553,6 +1603,32 @@ export default function MonitorPedidosPage() {
                               <MapPin className="w-3 h-3 shrink-0" />
                               {order.routeName || availableRoutes.find((r) => r.id === order.routeId)?.name}
                             </span>
+                          )}
+                          {order.depositBatch && (
+                            <span className="px-2 py-0.5 rounded-lg bg-gold/15 border border-gold/30 text-[11px] font-bold text-gold">
+                              Hoja #{order.depositBatch.batchNumber}
+                            </span>
+                          )}
+                          {order.driverCollectionReport && !order.saleId && (
+                            <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-[11px] font-bold text-indigo-300">
+                              Informado ({order.driverCollectionReport.reportedByName || 'Repartidor'}):{' '}
+                              {order.driverCollectionReport.mode === 'FULL'
+                                ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transferencia' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
+                                : order.driverCollectionReport.mode === 'PARTIAL'
+                                  ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
+                                  : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
+                                    ? 'Cta. Cte.'
+                                    : 'Sin cobrar'}
+                            </span>
+                          )}
+                          {order.depositBatch?.hasCompletedSheet && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenBatchSheet(order.depositBatch!.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-bold text-emerald-400 transition-colors"
+                            >
+                              <FileText className="w-3 h-3 shrink-0" /> Ver hoja adjunta
+                            </button>
                           )}
                           {((isDelivery && deliveryEnabled) || (!isDelivery && pickupEnabled)) && (
                             <span
@@ -2416,12 +2492,60 @@ export default function MonitorPedidosPage() {
             },
           }}
           disabledPaymentMethods={tenant?.disabledPaymentMethods ?? []}
+          driverReport={collectOrder.driverCollectionReport ?? null}
           onClose={() => setCollectOrder(null)}
           onCollected={() => {
             setCollectOrder(null);
             void loadOrders(true);
           }}
         />
+      )}
+
+      {viewingBatchSheet && (
+        <div
+          className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setViewingBatchSheet(null)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[90dvh] rounded-2xl bg-navy-light border border-ivory/20 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-ivory/10 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ivory truncate">{viewingBatchSheet.name}</p>
+                {viewingBatchSheet.uploadedBy && (
+                  <p className="text-[11px] text-ivory/55">
+                    Subida por {viewingBatchSheet.uploadedBy}
+                    {viewingBatchSheet.uploadedAt ? ` · ${new Date(viewingBatchSheet.uploadedAt).toLocaleString('es-AR')}` : ''}
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={viewingBatchSheet.url}
+                  download={viewingBatchSheet.name}
+                  className="px-3 py-1.5 rounded-lg bg-gold text-navy text-xs font-extrabold"
+                >
+                  Descargar
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setViewingBatchSheet(null)}
+                  className="p-1.5 rounded-lg text-ivory/60 hover:text-ivory hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-auto p-4 bg-navy/60 flex items-center justify-center">
+              {viewingBatchSheet.mime.startsWith('image/') ? (
+                <img src={viewingBatchSheet.url} alt={viewingBatchSheet.name} className="max-w-full max-h-[75dvh] rounded-lg object-contain" />
+              ) : (
+                <iframe src={viewingBatchSheet.url} title={viewingBatchSheet.name} className="w-full h-[75dvh] rounded-lg bg-white" />
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {docConfirmOrder && (

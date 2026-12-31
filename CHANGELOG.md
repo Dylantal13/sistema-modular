@@ -43,6 +43,24 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2026-12-31
+
+### `feat(deposito,rutas,pedidos,clientes): Lotes numerados de Hojas de Depósito, roles por ruta, vista simplificada para empleados, hoja de ruta imprimible/adjuntable y fix filtro de zonas` (00:35) — Flujo completo por lotes sin mezclar pedidos
+- **Base de datos y migración (`packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231003000_deposit_batches_and_route_roles/migration.sql`):**
+  - Nuevo modelo `DepositBatch` (`batchNumber` correlativo `#1`, `#2`..., estado `OPEN` | `DISPATCHED` | `CLOSED`, y archivo adjunto opcional `completedSheetUrl` / `completedSheetName` / `completedSheetMime`).
+  - Nuevos campos `depositUserIds` y `depositUserNames` en `DeliveryRoute` para asignar **Repartidor** (1) y **Depósito** (1 o más) por ruta/zona.
+  - Nuevos campos `depositBatchId` y `driverCollectionReport` (informe no definitivo de cobranza) en `MenuOrder`.
+- **API de Depósito y Pedidos (`apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/menu.routes.ts`):**
+  - Nuevos endpoints: `GET /api/routes/deposit-batches` (filtrado por rol en cada ruta + cola de pedidos nuevos sin hoja para Admin), `POST /api/routes/:id/deposit-batches` (**Generar hoja de depósito** sin mezclar pedidos viejos con nuevos), `POST /api/routes/deposit-batches/:batchId/close`, `GET/POST/DELETE /api/routes/deposit-batches/:batchId/completed-sheet` y `PATCH /api/routes/deposit-batches/:batchId/orders/:orderId/driver-report`.
+  - Al confirmar Verificación, la hoja pasa automáticamente a `DISPATCHED` (desaparece para Depósito y se habilita Hoja de Ruta para el Repartidor); al entregarse y cobrarse todos sus pedidos, se cierra automáticamente en `CLOSED`.
+- **UI de Rutas, Depósito y Pedidos (`apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`):**
+  - Selector de **Repartidor** y **Depósito** al crear/editar rutas.
+  - Vista simplificada y responsive en `/pedidos` para Empleados: muestra directamente las hojas activas centradas en pantalla para intercambiar entre grupos de hojas según su rol.
+  - Hoja de Ruta con PDF descargable/imprimible preparado para completar a mano en papel, informe digital opcional de cobranza por pedido (que precarga el modal **Cobrar** del Admin en `/pedidos`) y botón opcional **Subir hoja completada** (foto/PDF) visible desde Hoja de Ruta y Pedidos.
+- **Fix filtro por zonas/rutas en Clientes (`apps/api/src/routes/clients.routes.ts`, `apps/web/src/app/(dashboard)/clientes/page.tsx`):**
+  - Filtra consistentemente tanto por `deliveryRouteStops` como por etiqueta `Ruta: <nombre>` (sin colisionar con el buscador `search`) y refresca con `x-no-cache: 1`.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231003000_deposit_batches_and_route_roles/migration.sql`, `apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/clients.routes.ts`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `apps/web/src/components/routes/CreateRouteModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `apps/web/src/app/(dashboard)/clientes/page.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-30
 
 ### `feat(pedidos,deposito): Modificar Pedido abre el modal completo precargado y Pesables arranca vacío para piezas` (23:25) — Edición completa de pedidos y peso real limpio en Pesables
