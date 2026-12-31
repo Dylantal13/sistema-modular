@@ -80,10 +80,18 @@ function computeCellPrice(p: SheetProduct, list: PriceListDTO) {
   };
 }
 
-export default function PriceListsSheetView({ onProductsChanged }: { onProductsChanged?: () => void } = {}) {
+export default function PriceListsSheetView({
+  onProductsChanged,
+  focusProductId,
+}: {
+  onProductsChanged?: () => void;
+  focusProductId?: string;
+} = {}) {
   const { tenant } = useAuth();
   const [lists, setLists] = useState<PriceListDTO[]>([]);
   const [products, setProducts] = useState<SheetProduct[]>([]);
+  const [focusedProductBannerId, setFocusedProductBannerId] = useState<string | null>(null);
+  const [didAutoFocusProduct, setDidAutoFocusProduct] = useState<string | null>(null);
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -179,6 +187,26 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
   const [editingCell, setEditingCell] = useState<{ productId: string; listId: string } | null>(null);
   const [editCellVal, setEditCellVal] = useState('');
   const [savingCellKey, setSavingCellKey] = useState<string | null>(null);
+
+  // Auto-centrar y enfocar el campo Costo / Precio base por kg cuando viene desde Nuevo Pedido
+  useEffect(() => {
+    if (!focusProductId || loading || didAutoFocusProduct === focusProductId) return;
+    const target = products.find((p) => p.id === focusProductId);
+    if (!target) return;
+    setDidAutoFocusProduct(focusProductId);
+    setFocusedProductBannerId(target.id);
+    setSearch('');
+    setCatFilter('');
+    setSupplierFilter('');
+    const baseVal = target.sellByPieceVariableWeight ? Number(target.price ?? 0) : Number(target.costPrice ?? 0);
+    setEditingCostId(target.id);
+    setEditCostVal(baseVal > 0 ? String(baseVal) : '');
+    setTimeout(() => {
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+      const el = document.getElementById(isMobile ? `pl-card-${target.id}` : `pl-row-${target.id}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+  }, [focusProductId, loading, products, didAutoFocusProduct]);
 
   // Importar Excel directo a una lista
   const [importOpen, setImportOpen] = useState(false);
@@ -814,6 +842,49 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
         )}
       </div>
 
+      {/* Guía contextual cuando el usuario llegó desde "Cargá su costo por kg" en Nuevo Pedido */}
+      {(() => {
+        if (!focusedProductBannerId) return null;
+        const fp = products.find((x) => x.id === focusedProductBannerId);
+        if (!fp) return null;
+        const isKg = Boolean(fp.sellByPieceVariableWeight);
+        return (
+          <div className="w-full md:max-w-3xl md:mx-auto rounded-2xl bg-gold/10 border border-gold/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-ivory">
+                {isKg
+                  ? `Cargá el costo / precio base por kg de «${fp.name}»`
+                  : `Cargá el costo / precio de «${fp.name}»`}
+              </p>
+              <p className="text-[11px] text-ivory/75">
+                {lists.length === 0
+                  ? 'Además debés crear al menos una lista de precios para definir el precio de venta y poder sumarlo a pedidos.'
+                  : 'Recordá también tener cargada y revisada su lista de precios para poder agregar este producto a pedidos.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {lists.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCreating(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Crear lista de precios
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFocusedProductBannerId(null)}
+                className="p-1.5 rounded-lg text-ivory/55 hover:text-ivory hover:bg-white/10"
+                title="Cerrar aviso"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Planilla estilo Excel: adaptada al contenido y siempre centrada */}
       <div className="w-full md:w-fit md:max-w-full md:mx-auto rounded-2xl bg-navy-light border border-ivory/10 overflow-hidden">
         {loadError && products.length === 0 ? (
@@ -864,7 +935,13 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
               const isEditingCost = editingCostId === p.id;
               const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
               return (
-                <div key={p.id} className="p-3.5 space-y-2.5 bg-navy-light">
+                <div
+                  key={p.id}
+                  id={`pl-card-${p.id}`}
+                  className={`p-3.5 space-y-2.5 transition-colors ${
+                    focusedProductBannerId === p.id ? 'bg-gold/10 ring-2 ring-inset ring-gold/60' : 'bg-navy-light'
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-ivory leading-snug">{p.name}</p>
@@ -1058,7 +1135,15 @@ export default function PriceListsSheetView({ onProductsChanged }: { onProductsC
                   const baseVal = isWeighablePiece ? Number(p.price ?? 0) : Number(p.costPrice ?? 0);
                   const isEditingCost = editingCostId === p.id;
                   return (
-                    <tr key={p.id} className="hover:bg-white/[0.025]">
+                    <tr
+                      key={p.id}
+                      id={`pl-row-${p.id}`}
+                      className={
+                        focusedProductBannerId === p.id
+                          ? 'bg-gold/10 ring-2 ring-inset ring-gold/60'
+                          : 'hover:bg-white/[0.025]'
+                      }
+                    >
                       <td className="px-3.5 py-2.5 font-semibold text-ivory sticky left-0 bg-navy-light z-10">
                         <p className="truncate max-w-[200px]">{p.name}</p>
                         {isWeighablePiece && (

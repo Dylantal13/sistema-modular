@@ -187,6 +187,18 @@ export default function InventoryPage() {
   const [supplierFilter, setSupplierFilter] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [inventorySection, setInventorySection] = useState<'products' | 'price-lists'>('products');
+  const [focusPriceListProductId, setFocusPriceListProductId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get('tab');
+    const focusProd = sp.get('focusProduct');
+    if ((tabParam === 'price-lists' || focusProd) && isAdmin && !isGastroSuppliesOnly) {
+      setInventorySection('price-lists');
+      if (focusProd) setFocusPriceListProductId(focusProd);
+    }
+  }, [isAdmin, isGastroSuppliesOnly]);
   const [stockControlOpen, setStockControlOpen] = useState(false);
   const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
@@ -1584,7 +1596,10 @@ tr:nth-child(even) td{background:#fafafa}
       )}
 
       {inventorySection === 'price-lists' && isAdmin && !isGastroSuppliesOnly ? (
-        <PriceListsSheetView onProductsChanged={() => load(page, search, catFilter, supplyTab)} />
+        <PriceListsSheetView
+          focusProductId={focusPriceListProductId}
+          onProductsChanged={() => load(page, search, catFilter, supplyTab)}
+        />
       ) : (<>
       {/* Filters unificados en 1 barra + panel colapsable Filtros en mobile + tira de categorías */}
       <div className="space-y-2.5">

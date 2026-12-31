@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(pedidos,inventario): bloquear productos sin precio en Nuevo Pedido con acceso directo a Lista de Precios` (01:55) — Guía directa para cargar costo por kg y lista de precios
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** los productos con precio `$0` ya no se pueden agregar al carrito y muestran un botón directo **"Cargá su costo por kg"** (o **"Cargá su precio"**) que redirige a Lista de Precios conservando el borrador del pedido. Para empleados muestra un aviso no interactivo.
+- **Lista de Precios (`apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`):** soporta `?tab=price-lists&focusProduct=<id>`, hace scroll centrado al producto, activa automáticamente el campo de costo/precio por kg con foco y muestra un banner guía indicando también cargar/crear una lista de precios.
+- **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos): numeración correlativa única por comercio (sin reiniciar a #1 cada día) y renumeración de duplicados` (01:35) — Fin de números de pedido repetidos
 - **API (`apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/api/src/routes/sales.routes.ts`):** eliminado el reinicio diario (`startOfDay` / `today`) al calcular `orderNumber`, de modo que cada pedido nuevo recibe siempre un número correlativo único por comercio (`#1`, `#2`, `#3`...) sin repetirse entre días distintos.
 - **Migración SQL (`packages/database/prisma/migrations/20261231013500_unique_correlative_order_numbers/migration.sql`):** renumera cronológicamente los pedidos de comercios que tenían números duplicados.

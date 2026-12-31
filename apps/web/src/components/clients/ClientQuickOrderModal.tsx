@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { X, Search, Plus, Minus, ShoppingBag, Printer, Loader2, CheckCircle2, Trash2, ArrowRight, ClipboardList, Package } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { X, Search, Plus, Minus, ShoppingBag, Printer, Loader2, CheckCircle2, Trash2, ArrowRight, ClipboardList, Package, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -77,7 +78,9 @@ const fmtARS = (n: number) =>
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export default function ClientQuickOrderModal({ client, lockedRoute, editingOrder, onClose, onSuccess }: Props) {
-  const { tenant, subscription } = useAuth();
+  const router = useRouter();
+  const { tenant, subscription, user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const [activeTab, setActiveTab] = useState<'products' | 'summary'>('products');
   const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; defaultPriceListId?: string | null; routes?: Array<{ id: string; name: string }> }>>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>(client?.id ?? '');
@@ -320,6 +323,14 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
 
   const addProduct = (p: LiteProduct) => {
     const unitPrice = resolvePrice(p, priceListId);
+    if (!(unitPrice > 0)) {
+      toast.warning(
+        p.sellByPieceVariableWeight || p.sellByWeight
+          ? `Cargá el costo por kg de "${p.name}" en Lista de Precios antes de agregarlo.`
+          : `Cargá el precio de "${p.name}" antes de agregarlo.`,
+      );
+      return;
+    }
     setCart((prev) => {
       const idx = prev.findIndex((r) => r.product.id === p.id);
       if (idx >= 0) {
@@ -594,25 +605,31 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                     const supName = p.defaultSupplierId ? supplierNameById.get(p.defaultSupplierId) : null;
                     const unitLbl = p.sellByPieceVariableWeight ? activeOrderUnit : (p.unit || 'u');
                     const isFractional = (p.sellByPieceVariableWeight && activeOrderUnit === 'kg') || (!p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz');
+                    const hasNoPrice = !(pr > 0);
+                    const isWeighKg = Boolean(p.sellByPieceVariableWeight || p.sellByWeight);
                     return (
                       <div
                         key={p.id}
-                        role="button"
-                        tabIndex={0}
+                        role={hasNoPrice ? undefined : 'button'}
+                        tabIndex={hasNoPrice ? undefined : 0}
                         onMouseEnter={() => setHighlightedIdx(idx)}
-                        onClick={() => addProduct(p)}
+                        onClick={() => {
+                          if (!hasNoPrice) addProduct(p);
+                        }}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
+                          if (!hasNoPrice && (e.key === 'Enter' || e.key === ' ')) {
                             e.preventDefault();
                             addProduct(p);
                           }
                         }}
-                        className={`text-left p-2.5 rounded-xl border transition-colors flex flex-col gap-2 min-w-0 cursor-pointer ${
-                          inCartQty > 0
-                            ? 'bg-gold/10 border-gold/55'
-                            : isHighlighted
-                              ? 'bg-gold/10 border-gold/40'
-                              : 'bg-navy/60 hover:bg-gold/10 border-ivory/15 hover:border-gold/35'
+                        className={`text-left p-2.5 rounded-xl border transition-colors flex flex-col gap-2 min-w-0 ${
+                          hasNoPrice
+                            ? 'bg-navy/40 border-amber-500/35'
+                            : inCartQty > 0
+                              ? 'bg-gold/10 border-gold/55 cursor-pointer'
+                              : isHighlighted
+                                ? 'bg-gold/10 border-gold/40 cursor-pointer'
+                                : 'bg-navy/60 hover:bg-gold/10 border-ivory/15 hover:border-gold/35 cursor-pointer'
                         }`}
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
@@ -660,7 +677,34 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                           </div>
                         </div>
 
-                        {inCartQty > 0 && (
+                        {hasNoPrice && (
+                          <div
+                            className="pt-1.5 border-t border-amber-500/20"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {isAdmin ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  router.push(`/inventory?tab=price-lists&focusProduct=${encodeURIComponent(p.id)}`);
+                                }}
+                                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-400 transition-colors"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isWeighKg ? 'Cargá su costo por kg' : 'Cargá su precio'}</span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                              </button>
+                            ) : (
+                              <div className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isWeighKg ? 'Sin costo por kg · Avisá al admin' : 'Sin precio cargado · Avisá al admin'}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {!hasNoPrice && inCartQty > 0 && (
                           <div
                             className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
                             onClick={(e) => e.stopPropagation()}
