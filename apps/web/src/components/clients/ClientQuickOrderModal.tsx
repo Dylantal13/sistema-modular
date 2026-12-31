@@ -323,17 +323,12 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
 
   const addProduct = (p: LiteProduct) => {
     const unitPrice = resolvePrice(p, priceListId);
-    const missingEstWeight = Boolean(p.sellByPieceVariableWeight && !(Number(p.estimatedPieceWeight) > 0));
     if (!(unitPrice > 0)) {
       toast.warning(
         p.sellByPieceVariableWeight || p.sellByWeight
           ? `Cargá el costo por kg de "${p.name}" en Lista de Precios antes de agregarlo.`
           : `Cargá el precio de "${p.name}" antes de agregarlo.`,
       );
-      return;
-    }
-    if (missingEstWeight) {
-      toast.warning(`Cargá el peso aproximado por pieza de "${p.name}" en Inventario antes de agregarlo.`);
       return;
     }
     setCart((prev) => {
@@ -611,8 +606,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                     const unitLbl = p.sellByPieceVariableWeight ? activeOrderUnit : (p.unit || 'u');
                     const isFractional = (p.sellByPieceVariableWeight && activeOrderUnit === 'kg') || (!p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz');
                     const hasNoPrice = !(pr > 0);
-                    const missingEstWeight = Boolean(p.sellByPieceVariableWeight && !(Number(p.estimatedPieceWeight) > 0));
-                    const isBlocked = hasNoPrice || missingEstWeight;
+                    const isBlocked = hasNoPrice;
                     const isWeighKg = Boolean(p.sellByPieceVariableWeight || p.sellByWeight);
                     return (
                       <div
@@ -679,7 +673,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                             </div>
                             <p className="text-[10px] text-ivory/45 mt-1">
                               Stock: {p.stock} {p.sellByPieceVariableWeight ? 'pz' : (p.unit || 'u')}
-                              {p.sellByPieceVariableWeight ? ' · se vende /kg' : ''}
+                              {p.sellByPieceVariableWeight ? ' · precio /kg' : ''}
                             </p>
                           </div>
                         </div>
@@ -718,35 +712,6 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                                 </div>
                               )
                             )}
-                            {missingEstWeight && (
-                              isAdmin ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    try {
-                                      sessionStorage.setItem(
-                                        'sm_inventory_nav_intent',
-                                        JSON.stringify({ editProduct: p.id, focusField: 'estimatedPieceWeight', at: Date.now() }),
-                                      );
-                                    } catch {
-                                      /* ignore */
-                                    }
-                                    onClose();
-                                    router.push(`/inventory?editProduct=${encodeURIComponent(p.id)}&focusField=estimatedPieceWeight`);
-                                  }}
-                                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-400 transition-colors"
-                                >
-                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Cargá el peso aprox. por pieza</span>
-                                  <ArrowRight className="w-3 h-3 shrink-0" />
-                                </button>
-                              ) : (
-                                <div className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
-                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                  <span>Falta peso aprox. por pieza · Avisá al admin</span>
-                                </div>
-                              )
-                            )}
                           </div>
                         )}
 
@@ -755,32 +720,9 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                             className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {p.sellByPieceVariableWeight ? (
-                              <div className="inline-flex rounded-lg bg-navy border border-ivory/15 p-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setProductOrderUnit(p.id, 'pz')}
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                                    activeOrderUnit === 'pz' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
-                                  }`}
-                                >
-                                  Piezas
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setProductOrderUnit(p.id, 'kg')}
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                                    activeOrderUnit === 'kg' ? 'bg-gold text-navy' : 'text-ivory/60 hover:text-ivory'
-                                  }`}
-                                >
-                                  Kg
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-[10px] font-semibold text-ivory/60">
-                                Cantidad ({unitLbl})
-                              </span>
-                            )}
+                            <span className="text-[10px] font-semibold text-ivory/60">
+                              Cantidad ({p.sellByPieceVariableWeight ? 'piezas' : unitLbl})
+                            </span>
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"

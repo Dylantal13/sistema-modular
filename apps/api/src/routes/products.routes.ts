@@ -628,10 +628,6 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = productSchema.parse(req.body);
-    if (data.sellByPieceVariableWeight && !(Number(data.estimatedPieceWeight) > 0)) {
-      res.status(400).json({ error: 'Para productos de tipo Pieza pesable (/kg) es obligatorio cargar el peso aproximado por pieza (kg).' });
-      return;
-    }
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
       select: {
@@ -871,16 +867,6 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       return;
     }
     const data = productSchema.partial().parse(req.body);
-    if (data.sellByPieceVariableWeight !== undefined || data.estimatedPieceWeight !== undefined) {
-      const nextPiece = data.sellByPieceVariableWeight ?? existing.sellByPieceVariableWeight;
-      const nextEst = data.estimatedPieceWeight !== undefined
-        ? data.estimatedPieceWeight
-        : (existing.estimatedPieceWeight != null ? Number(existing.estimatedPieceWeight) : null);
-      if (nextPiece && !(Number(nextEst) > 0)) {
-        res.status(400).json({ error: 'Para productos de tipo Pieza pesable (/kg) es obligatorio cargar el peso aproximado por pieza (kg).' });
-        return;
-      }
-    }
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
       select: {

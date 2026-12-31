@@ -988,13 +988,6 @@ export default function InventoryPage() {
       setFormError(effectiveInternal ? 'El nombre es obligatorio.' : 'Nombre y al menos Costo o Precio de venta son obligatorios.');
       return;
     }
-    if (isWeighablePiece) {
-      const estW = parseFloat(form.estimatedPieceWeight.replace(',', '.'));
-      if (!Number.isFinite(estW) || estW <= 0) {
-        setFormError('Para productos de tipo "Pieza (se vende por kg)" es obligatorio cargar el Peso aproximado por pieza (kg).');
-        return;
-      }
-    }
     const resolvedPrice = hasPrice ? parseFloat(form.price) : 0;
     setSaving(true);
     setFormError(null);

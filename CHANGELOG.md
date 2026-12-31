@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(deposito,pedidos,inventario): venta directa por piezas pesables con sumador pieza por pieza en Hoja de Pesables y sin peso aproximado` (12:15) — Flujo real de piezas pesables
+- **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`):** renombrada la opción a **"Pieza pesable (precio /kg)"** y eliminado el campo/validación de peso aproximado por pieza (el stock se descuenta siempre en piezas exactas).
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** eliminado el selector `Piezas | Kg` (siempre se pide en piezas) y el bloqueo de peso aproximado; se mantiene el bloqueo y acceso directo a Lista de Precios cuando el precio `/kg` es `$0`.
+- **Hoja de Pesables (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** muestra `Solic.: X piezas` y permite cargar el peso total directo (todas juntas) o ir sumando pieza por pieza con el botón **`+ Sumar`** (mostrando chips `P1`, `P2`, ... y el total acumulado antes de guardar).
+- **Archivos:** `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(pedidos,inventario): bloquear piezas pesables sin peso aprox. en Nuevo Pedido con acceso directo a Editar Producto` (02:30) — Guía directa al campo de peso aproximado
 - **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** bloquea agregar productos de tipo *Pieza pesable (`/kg`)* que no tengan cargado el peso aproximado por pieza y muestra el botón **"Cargá el peso aprox. por pieza"** (junto al de costo por kg si también falta el precio), conservando el borrador del pedido.
 - **Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`):** al llegar con `?editProduct=<id>&focusField=estimatedPieceWeight` (y respaldo en `sessionStorage`), abre automáticamente el modal de **Editar Producto** enfocando y resaltando el campo **Peso aproximado por pieza (kg)**.

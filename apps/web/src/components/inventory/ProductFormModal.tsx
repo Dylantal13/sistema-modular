@@ -469,7 +469,7 @@ export default function ProductFormModal({
                               return [
                                 ...(uOpt ? [{ value: uOpt.value, label: uOpt.label }] : []),
                                 ...(pzOpt ? [{ value: pzOpt.value, label: pzOpt.label }] : []),
-                                { value: 'piece_kg', label: 'Pieza pesable (/kg)' },
+                                { value: 'piece_kg', label: 'Pieza pesable (precio /kg)' },
                                 ...(kgOpt ? [{ value: kgOpt.value, label: kgOpt.label }] : []),
                                 ...rest.map((o) => ({ value: o.value, label: o.label })),
                               ];
@@ -562,32 +562,6 @@ export default function ProductFormModal({
                         className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory placeholder-ivory/25 text-sm tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
                     </div>
-                    {form.sellByPieceVariableWeight && (
-                      <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-semibold text-gold mb-1">
-                          Peso aproximado por pieza (kg) *
-                        </label>
-                        <DecimalInput
-                          id="pf-estimated-piece-weight"
-                          min={0.01}
-                          step="0.01"
-                          allowDecimals
-                          required
-                          autoFocus={focusField === 'estimatedPieceWeight'}
-                          value={form.estimatedPieceWeight}
-                          onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
-                          placeholder="Ej: 4.5 (kg promedio por horma o pieza)"
-                          className={`w-full bg-navy-light border text-ivory placeholder-ivory/30 text-sm tabular-nums rounded-xl px-3 py-2 outline-none ${
-                            focusField === 'estimatedPieceWeight'
-                              ? 'border-gold ring-2 ring-gold/45'
-                              : 'border-gold/40 focus:border-gold'
-                          }`}
-                        />
-                        <p className="text-[10px] text-ivory/50 mt-1">
-                          Obligatorio para piezas pesables: se usa para calcular y descontar el stock en piezas cuando se vende por kg.
-                        </p>
-                      </div>
-                    )}
                     {!quickPurchaseMode && !editMode && hasExpiry && (
                       <div className="sm:col-span-2">
                         <label className="block text-[11px] font-medium text-ivory/55 mb-1">
@@ -1085,7 +1059,7 @@ export default function ProductFormModal({
                   <div className="pt-2.5 border-t border-ivory/10 space-y-2.5">
                     <label className="flex items-start justify-between gap-3 cursor-pointer">
                       <div>
-                        <span className="text-xs font-semibold text-ivory">Pieza (se vende por kg)</span>
+                        <span className="text-xs font-semibold text-ivory">Pieza pesable (precio /kg)</span>
                       </div>
                       <button
                         type="button"

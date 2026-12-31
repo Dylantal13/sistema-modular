@@ -253,6 +253,7 @@ export default function RouteLogisticsModal({
   const [data, setData] = useState<LoadSheetPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [weightDrafts, setWeightDrafts] = useState<Record<string, Record<number, string>>>({});
+  const [weightParts, setWeightParts] = useState<Record<string, number[]>>({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
   const [savingPrepKey, setSavingPrepKey] = useState<string | null>(null);
   const [confirmingVerification, setConfirmingVerification] = useState(false);
@@ -486,18 +487,50 @@ export default function RouteLogisticsModal({
     [orderReadinessList],
   );
 
-  const handleSaveSingleWeight = async (order: LoadSheetOrder, it: LoadSheetItem) => {
+  const handleAddWeightPart = (order: LoadSheetOrder, it: LoadSheetItem) => {
+    const rowKey = `${order.id}:${it.index}`;
     const raw = (weightDrafts[order.id]?.[it.index] ?? '').replace(',', '.').trim();
     const num = parseFloat(raw);
+    if (!Number.isFinite(num) || num <= 0) {
+      toast.warning('Ingresá el peso de la pieza antes de tocar + Sumar');
+      return;
+    }
+    const clean = Math.round(num * 1000) / 1000;
+    setWeightParts((prev) => ({ ...prev, [rowKey]: [...(prev[rowKey] ?? []), clean] }));
+    setWeightDrafts((prev) => ({
+      ...prev,
+      [order.id]: { ...(prev[order.id] ?? {}), [it.index]: '' },
+    }));
+  };
+
+  const handleRemoveWeightPart = (rowKey: string, idxToRemove: number) => {
+    setWeightParts((prev) => ({
+      ...prev,
+      [rowKey]: (prev[rowKey] ?? []).filter((_, i) => i !== idxToRemove),
+    }));
+  };
+
+  const handleSaveSingleWeight = async (order: LoadSheetOrder, it: LoadSheetItem) => {
+    const key = `${order.id}:${it.index}`;
+    const parts = weightParts[key] ?? [];
+    const raw = (weightDrafts[order.id]?.[it.index] ?? '').replace(',', '.').trim();
+    const parsedInput = parseFloat(raw);
+    const inputVal = Number.isFinite(parsedInput) && parsedInput > 0 ? parsedInput : 0;
+    const totalParts = parts.reduce((acc, v) => acc + v, 0);
+    const num = Math.round((totalParts + inputVal) * 1000) / 1000;
     if (!Number.isFinite(num) || num <= 0) {
       toast.warning('Ingresá un peso real mayor a 0');
       return;
     }
-    const key = `${order.id}:${it.index}`;
     setSavingOrderId(key);
     try {
       await api.patch(`/routes/${routeId}/orders/${order.id}/weigh`, {
         items: [{ index: it.index, actualWeight: num }],
+      });
+      setWeightParts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
       });
       toast.success(`Peso guardado: ${num} ${it.unit} (${it.name})`);
       await load();
@@ -1135,13 +1168,17 @@ export default function RouteLogisticsModal({
                     {flatWeighables.map(({ order, it }) => {
                       const rowKey = `${order.id}:${it.index}`;
                       const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
+                      const parts = weightParts[rowKey] ?? [];
+                      const partsSum = Math.round(parts.reduce((a, b) => a + b, 0) * 1000) / 1000;
                       const parsed = parseFloat(draftVal.replace(',', '.'));
+                      const effectiveTotal = Math.round((partsSum + (Number.isFinite(parsed) && parsed > 0 ? parsed : 0)) * 1000) / 1000;
                       const maxMarginKg = it.maxWeightMarginGrams && it.maxWeightMarginGrams > 0 ? it.maxWeightMarginGrams / 1000 : null;
                       const estRef = it.estimatedWeight ?? it.quantity;
-                      const exceedsCap = Boolean(maxMarginKg && Number.isFinite(parsed) && parsed > estRef + maxMarginKg);
+                      const exceedsCap = Boolean(maxMarginKg && effectiveTotal > 0 && effectiveTotal > estRef + maxMarginKg);
                       const isLocked = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
                       const isWeighed = it.actualWeight != null && it.actualWeight > 0;
                       const isBusy = savingOrderId === rowKey;
+                      const requestedPieces = it.pieceCount ?? it.quantity;
                       return (
                         <div
                           key={rowKey}
@@ -1155,7 +1192,7 @@ export default function RouteLogisticsModal({
                             <div className="min-w-0 flex-1">
                               <p className="text-xs sm:text-sm font-bold text-ivory truncate">{it.name}</p>
                               <p className="text-[11px] text-ivory/55">
-                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} piezas (cargar peso total en kg)` : `${estRef} ${it.unit}`}</strong>
+                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${requestedPieces} ${requestedPieces === 1 ? 'pieza' : 'piezas'}` : `${estRef} ${it.unit}`}</strong>
                                 {' · '}Sector: {it.storageLocation}
                               </p>
                             </div>
@@ -1166,7 +1203,33 @@ export default function RouteLogisticsModal({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          {parts.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {parts.map((w, pIdx) => (
+                                <span
+                                  key={pIdx}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gold/15 border border-gold/30 text-[11px] font-bold text-gold tabular-nums"
+                                >
+                                  <span>P{pIdx + 1}: {w} {it.unit}</span>
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveWeightPart(rowKey, pIdx)}
+                                      className="text-gold/75 hover:text-red-400"
+                                      title="Quitar esta pesada"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </span>
+                              ))}
+                              <span className="text-[11px] font-extrabold text-ivory tabular-nums ml-1">
+                                = {effectiveTotal} {it.unit}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-1.5 sm:gap-2">
                             <DecimalInput
                               inputMode="decimal"
                               min="0"
@@ -1179,10 +1242,36 @@ export default function RouteLogisticsModal({
                                   [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
                                 }))
                               }
-                              placeholder={it.sellByPieceVariableWeight ? `Peso real de las ${it.pieceCount ?? it.quantity} pz (kg)` : 'Peso real de balanza'}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !isLocked) {
+                                  e.preventDefault();
+                                  if (it.sellByPieceVariableWeight && requestedPieces > 1 && parts.length > 0) {
+                                    handleAddWeightPart(order, it);
+                                  } else {
+                                    void handleSaveSingleWeight(order, it);
+                                  }
+                                }
+                              }}
+                              placeholder={
+                                it.sellByPieceVariableWeight
+                                  ? parts.length > 0
+                                    ? `Peso pieza ${parts.length + 1} (${it.unit})`
+                                    : `Peso total o de a 1 pieza (${it.unit})`
+                                  : 'Peso real de balanza'
+                              }
                               className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none disabled:opacity-60"
                             />
                             <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>
+                            {it.sellByPieceVariableWeight && !isLocked && (
+                              <button
+                                type="button"
+                                onClick={() => handleAddWeightPart(order, it)}
+                                title="Sumar el peso de esta pieza al acumulado"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory shrink-0"
+                              >
+                                + Sumar
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isBusy || isLocked}
