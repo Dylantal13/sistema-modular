@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `style(deposito): quitar columna "Pedidos" de la impresión A4 de Hoja de No Pesables` (15:56) — Tabla A4 más limpia (`OK | Producto | Cantidad`)
+- **Depósito y Pedidos (`apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`):** eliminada la columna `Pedidos` en la impresión A4 de **Hoja de No Pesables** (tanto real como ejemplo), dejando solo `OK | Producto | Cantidad`.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(proveedores,pwa): bloquear zoom en web/webapp, historial de ventas y confirmación interna en Portal de Proveedores + botón Regenerar link` (15:58) — Portal de Proveedores interactivo y PWA sin zoom accidental
 - **Bloqueo de zoom (`apps/web/src/app/layout.tsx`, `apps/web/src/app/globals.css`):** configurado `maximumScale: 1, userScalable: false` en `viewport` y `touch-action: manipulation` en `html, body`.
 - **Portal de Proveedores (`packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20261231155500_purchase_supplier_confirmed_at/migration.sql`, `apps/api/src/routes/suppliers.routes.ts`, `apps/web/src/app/proveedor/[token]/page.tsx`):**

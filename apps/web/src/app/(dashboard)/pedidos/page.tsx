@@ -1202,21 +1202,20 @@ export default function MonitorPedidosPage() {
     const printedAt = new Date().toLocaleString('es-AR', {
       day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
     });
-    const makeTable = (sector: string, items: Array<{ name: string; qty: string; orders: string }>) =>
-      `<h2>Sector: ${sector}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Pedidos</th></tr></thead><tbody>${items.map((r) => `<tr>
+    const makeTable = (sector: string, items: Array<{ name: string; qty: string }>) =>
+      `<h2>Sector: ${sector}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${items.map((r) => `<tr>
         <td style="text-align:center;font-size:14px">☐</td>
         <td><strong>${r.name}</strong></td>
         <td class="num"><strong>${r.qty}</strong></td>
-        <td class="num">${r.orders}</td>
       </tr>`).join('')}</tbody></table>`;
     const body =
       makeTable('Cámara', [
-        { name: 'Manteca 200g x Caja (12 u)', qty: '1 u', orders: '1 pedido' },
-        { name: 'Yogur Bebible 1L (pack x6)', qty: '2 u', orders: '1 pedido' },
+        { name: 'Manteca 200g x Caja (12 u)', qty: '1 u' },
+        { name: 'Yogur Bebible 1L (pack x6)', qty: '2 u' },
       ]) +
       makeTable('Secos', [
-        { name: 'Dulce de Leche x 400g', qty: '6 u', orders: '2 pedidos' },
-        { name: 'Aceitunas Verdes x 2 kg', qty: '2 u', orders: '1 pedido' },
+        { name: 'Dulce de Leche x 400g', qty: '6 u' },
+        { name: 'Aceitunas Verdes x 2 kg', qty: '2 u' },
       ]);
     const win = window.open('', '_blank', 'width=900,height=720');
     if (!win) { toast.error('Permití ventanas emergentes para ver la vista previa'); return; }

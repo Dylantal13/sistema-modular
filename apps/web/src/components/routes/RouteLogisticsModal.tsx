@@ -849,11 +849,10 @@ export default function RouteLogisticsModal({
             <td style="text-align:center;width:28px;font-size:14px">☐</td>
             <td><strong>${esc(r.name)}</strong></td>
             <td class="num"><strong>${r.totalQty} ${esc(r.unit)}</strong></td>
-            <td class="num">${r.orderCount} pedido/s</td>
           </tr>`,
         )
         .join('');
-      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th style="width:28px"></th><th>Producto</th><th class="num">Cantidad</th><th class="num">Pedidos</th></tr></thead><tbody>${trs}</tbody></table>`;
+      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${trs}</tbody></table>`;
     }).join('');
     printHtml(
       title,
