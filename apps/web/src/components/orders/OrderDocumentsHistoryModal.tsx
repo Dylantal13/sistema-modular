@@ -136,9 +136,6 @@ export default function OrderDocumentsHistoryModal({ onClose }: Props) {
                 Historial de Facturas y Proformas
               </h2>
             </div>
-            <p className="text-[11px] text-ivory/50 truncate">
-              Los PDFs se guardan en tu carpeta local (facturas/ y proformas/) sin ocupar espacio en el servidor.
-            </p>
           </div>
           <button
             type="button"

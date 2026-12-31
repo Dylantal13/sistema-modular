@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `fix(pedidos): quitar subtítulo técnico del modal Historial de Facturas y Proformas` (22:04) — Copy más limpio en modal de Documentos
+- **Historial de Documentos (`apps/web/src/components/orders/OrderDocumentsHistoryModal.tsx`):** eliminado el subtítulo técnico sobre carpeta local y espacio en servidor.
+- **Archivos:** `apps/web/src/components/orders/OrderDocumentsHistoryModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(rutas,pedidos,billing): Rutas solo clientes, Pedidos con Pendientes de cobro + Cobrar, y Facturación ARCA en lote` (21:50) — Separación limpia Rutas vs Pedidos y emisión masiva ARCA
 - **Rutas (`/rutas`, `apps/web/src/app/(dashboard)/rutas/page.tsx`):** simplificada para mostrar únicamente los **clientes asignados** a cada ruta (con acceso directo a `+ Pedido`, WhatsApp, quitar de ruta y acceso a **Depósito**), moviendo la gestión de entregas y cobros a **Pedidos**.
 - **Pedidos (`/pedidos`, `apps/api/src/routes/menu.routes.ts`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/components/routes/RouteCollectModal.tsx`):**
