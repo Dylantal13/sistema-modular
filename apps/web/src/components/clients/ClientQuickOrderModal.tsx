@@ -686,6 +686,14 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                               <button
                                 type="button"
                                 onClick={() => {
+                                  try {
+                                    sessionStorage.setItem(
+                                      'sm_inventory_nav_intent',
+                                      JSON.stringify({ tab: 'price-lists', focusProduct: p.id, at: Date.now() }),
+                                    );
+                                  } catch {
+                                    /* ignore */
+                                  }
                                   onClose();
                                   router.push(`/inventory?tab=price-lists&focusProduct=${encodeURIComponent(p.id)}`);
                                 }}

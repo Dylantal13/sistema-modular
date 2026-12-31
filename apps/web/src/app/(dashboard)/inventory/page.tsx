@@ -112,7 +112,7 @@ const fmt = (n: number) =>
 export default function InventoryPage() {
   const { user, tenant, subscription, patchTenantLocal } = useAuth();
   const { pushAction } = useUndoRedo();
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = user?.role === 'ADMIN' || user?.role === 'FRANCHISE_ADMIN';
   const domainLabels = resolveDomainLabels(tenant?.businessPreset, tenant?.businessProfile);
   const availableTags = useMemo(
     () => getTenantProductTags(tenant?.customProductTags, tenant?.businessProfile),
@@ -190,11 +190,26 @@ export default function InventoryPage() {
   const [focusPriceListProductId, setFocusPriceListProductId] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isAdmin || isGastroSuppliesOnly) return;
+    let targetTab: string | null = null;
+    let focusProd: string | null = null;
     const sp = new URLSearchParams(window.location.search);
-    const tabParam = sp.get('tab');
-    const focusProd = sp.get('focusProduct');
-    if ((tabParam === 'price-lists' || focusProd) && isAdmin && !isGastroSuppliesOnly) {
+    targetTab = sp.get('tab');
+    focusProd = sp.get('focusProduct');
+    try {
+      const rawIntent = sessionStorage.getItem('sm_inventory_nav_intent');
+      if (rawIntent) {
+        const parsed = JSON.parse(rawIntent) as { tab?: string; focusProduct?: string; at?: number };
+        if (parsed.at && Date.now() - parsed.at < 30_000) {
+          if (!targetTab && parsed.tab) targetTab = parsed.tab;
+          if (!focusProd && parsed.focusProduct) focusProd = parsed.focusProduct;
+        }
+        sessionStorage.removeItem('sm_inventory_nav_intent');
+      }
+    } catch {
+      /* ignore */
+    }
+    if (targetTab === 'price-lists' || focusProd) {
       setInventorySection('price-lists');
       if (focusProd) setFocusPriceListProductId(focusProd);
     }

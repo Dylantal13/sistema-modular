@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(inventario): garantizar apertura directa en pestaña Lista de Precios al navegar desde Nuevo Pedido` (02:06) — Navegación confiable a Lista de Precios
+- **Inventario y Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`):** guarda el intent de navegación en `sessionStorage` además de la URL (`?tab=price-lists&focusProduct=...`) y habilita también `FRANCHISE_ADMIN` en `isAdmin` para que siempre abra directamente la pestaña **Lista de Precios** y enfoque el producto.
+- **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(pedidos,inventario): bloquear productos sin precio en Nuevo Pedido con acceso directo a Lista de Precios` (01:55) — Guía directa para cargar costo por kg y lista de precios
 - **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** los productos con precio `$0` ya no se pueden agregar al carrito y muestran un botón directo **"Cargá su costo por kg"** (o **"Cargá su precio"**) que redirige a Lista de Precios conservando el borrador del pedido. Para empleados muestra un aviso no interactivo.
 - **Lista de Precios (`apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/PriceListsSheetView.tsx`):** soporta `?tab=price-lists&focusProduct=<id>`, hace scroll centrado al producto, activa automáticamente el campo de costo/precio por kg con foco y muestra un banner guía indicando también cargar/crear una lista de precios.
