@@ -53,6 +53,19 @@ interface Props {
     routes?: Array<{ id: string; name: string }>;
   } | null;
   lockedRoute?: { id: string; name: string } | null;
+  editingOrder?: {
+    id: string;
+    orderNumber: number;
+    notes?: string | null;
+    items: Array<{
+      productId: string;
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      unit?: string;
+      sellByPieceVariableWeight?: boolean;
+    }>;
+  } | null;
   defaultMode?: 'ORDER' | 'SALE';
   onClose: () => void;
   onSuccess?: () => void;
@@ -63,7 +76,7 @@ const fmtARS = (n: number) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export default function ClientQuickOrderModal({ client, lockedRoute, onClose, onSuccess }: Props) {
+export default function ClientQuickOrderModal({ client, lockedRoute, editingOrder, onClose, onSuccess }: Props) {
   const { tenant, subscription } = useAuth();
   const [activeTab, setActiveTab] = useState<'products' | 'summary'>('products');
   const [clientsList, setClientsList] = useState<Array<{ id: string; name: string; phone?: string | null; document?: string | null; address?: string | null; defaultPriceListId?: string | null; routes?: Array<{ id: string; name: string }> }>>([]);
@@ -158,9 +171,35 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
       .finally(() => setLoading(false));
   }, [subscription?.hasRoutes, subscription?.hasSuppliers, client]);
 
-  // Restaurar borrador guardado cuando los productos terminan de cargar
+  // Restaurar borrador guardado (o precargar pedido en edición) cuando los productos terminan de cargar
   useEffect(() => {
     if (loading || draftHydrated) return;
+    if (editingOrder) {
+      setNotes(editingOrder.notes ?? '');
+      const prodMap = new Map(products.map((p) => [p.id, p]));
+      const preloaded: CartRow[] = [];
+      for (const it of editingOrder.items) {
+        const prod = prodMap.get(it.productId) ?? {
+          id: it.productId,
+          name: it.name,
+          price: it.unitPrice,
+          unit: it.unit || 'u',
+          stock: 999,
+          sellByPieceVariableWeight: Boolean(it.sellByPieceVariableWeight),
+        };
+        preloaded.push({
+          product: prod,
+          quantity: Number(it.quantity) || 1,
+          unitPrice: Number(it.unitPrice) || resolvePrice(prod, priceListId),
+          orderUnit: prod.sellByPieceVariableWeight
+            ? (it.unit === 'kg' ? 'kg' : 'pz')
+            : undefined,
+        });
+      }
+      setCart(preloaded);
+      setDraftHydrated(true);
+      return;
+    }
     const saved = loadQuickOrderDraft(tenant?.id, draftClientKey);
     if (saved) {
       if (saved.notes) setNotes(saved.notes);
@@ -188,9 +227,9 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, draftHydrated, products.length]);
 
-  // Guardar borrador automáticamente ante cualquier cambio
+  // Guardar borrador automáticamente ante cualquier cambio (solo para nuevos pedidos, no al editar)
   useEffect(() => {
-    if (!draftHydrated) return;
+    if (!draftHydrated || editingOrder) return;
     saveQuickOrderDraft(tenant?.id, draftClientKey, {
       selectedClientId,
       priceListId,
@@ -203,7 +242,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
         ...(r.orderUnit ? { orderUnit: r.orderUnit } : {}),
       })),
     });
-  }, [draftHydrated, tenant?.id, draftClientKey, selectedClientId, priceListId, routeId, assignedClientRoute?.id, orderType, notes, cart]);
+  }, [draftHydrated, editingOrder, tenant?.id, draftClientKey, selectedClientId, priceListId, routeId, assignedClientRoute?.id, orderType, notes, cart]);
 
   const handleClearDraft = () => {
     setCart([]);
@@ -335,20 +374,39 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
   const totalItemsCount = useMemo(() => cart.reduce((acc, r) => acc + r.quantity, 0), [cart]);
 
   const handleSubmit = async (alsoPrintProforma: boolean) => {
-    if (!activeClient) {
-      toast.warning('Seleccioná un cliente antes de continuar');
-      return;
-    }
     if (cart.length === 0) {
       toast.warning('Agregá al menos un producto');
       return;
     }
+    if (!editingOrder && !activeClient) {
+      toast.warning('Seleccioná un cliente antes de continuar');
+      return;
+    }
     setSubmitting(true);
     try {
+      if (editingOrder) {
+        await api.patch(`/menu/orders/${editingOrder.id}`, {
+          notes: notes.trim() || null,
+          items: cart.map((r) => ({
+            productId: r.product.id,
+            name: r.product.name,
+            quantity: r.quantity,
+            unitPrice: r.unitPrice,
+            unit: r.product.sellByPieceVariableWeight ? (r.orderUnit ?? 'pz') : (r.product.unit || 'u'),
+            sellByPieceVariableWeight: Boolean(r.product.sellByPieceVariableWeight && r.orderUnit !== 'kg'),
+          })),
+        });
+        const num = String(editingOrder.orderNumber).padStart(3, '0');
+        toast.success(`Pedido #${num} actualizado`);
+        if (alsoPrintProforma) printProforma('PROFORMA DE PEDIDO', `#${num}`);
+        onSuccess?.();
+        onClose();
+        return;
+      }
       const effectiveRouteId = assignedClientRoute?.id ?? (routeId || null);
       const effectiveOrderType: 'DELIVERY' | 'TAKEAWAY' =
         effectiveRouteId ? 'DELIVERY' : (deliveryEnabled ? orderType : 'TAKEAWAY');
-      const { data } = await api.post(`/clients/${activeClient.id}/direct-order`, {
+      const { data } = await api.post(`/clients/${activeClient!.id}/direct-order`, {
         mode: 'ORDER',
         orderType: effectiveOrderType,
         routeId: effectiveRouteId,
@@ -382,9 +440,15 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
             <div className="flex items-center gap-2 min-w-0">
               <ShoppingBag className="w-4 h-4 text-gold shrink-0" />
               <h2 className="text-sm sm:text-base font-bold text-ivory min-w-0 flex-1">
-                <MarqueeText text={`${hasDraft ? 'Borrador' : 'Nuevo Pedido'}${activeClient ? ` · ${activeClient.name}` : ''}`} />
+                <MarqueeText
+                  text={
+                    editingOrder
+                      ? `Modificar Pedido #${String(editingOrder.orderNumber).padStart(3, '0')}${activeClient ? ` · ${activeClient.name}` : ''}`
+                      : `${hasDraft ? 'Borrador' : 'Nuevo Pedido'}${activeClient ? ` · ${activeClient.name}` : ''}`
+                  }
+                />
               </h2>
-              {hasDraft && (
+              {!editingOrder && hasDraft && (
                 <button
                   type="button"
                   onClick={handleClearDraft}
@@ -857,7 +921,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, onClose, on
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
                 >
                   {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  Enviar a Pedidos
+                  {editingOrder ? 'Guardar cambios' : 'Enviar a Pedidos'}
                 </button>
               </div>
             </div>

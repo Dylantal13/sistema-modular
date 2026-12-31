@@ -435,11 +435,9 @@ export default function RouteLogisticsModal({
         for (const it of o.items) {
           if (it.isWeighable) {
             nextDrafts[o.id][it.index] =
-              it.actualWeight != null
+              it.actualWeight != null && it.actualWeight > 0
                 ? String(it.actualWeight)
-                : it.estimatedWeight != null
-                  ? String(it.estimatedWeight)
-                  : '';
+                : '';
           }
         }
       }
@@ -830,7 +828,7 @@ export default function RouteLogisticsModal({
                             <div className="min-w-0 flex-1">
                               <p className="text-xs sm:text-sm font-bold text-ivory truncate">{it.name}</p>
                               <p className="text-[11px] text-ivory/55">
-                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}</strong>
+                                Solic.: <strong>{it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} piezas (cargar peso total en kg)` : `${estRef} ${it.unit}`}</strong>
                                 {' · '}Sector: {it.storageLocation}
                               </p>
                             </div>
@@ -854,7 +852,7 @@ export default function RouteLogisticsModal({
                                   [order.id]: { ...(prev[order.id] ?? {}), [it.index]: e.target.value },
                                 }))
                               }
-                              placeholder="Peso real de balanza"
+                              placeholder={it.sellByPieceVariableWeight ? `Peso real de las ${it.pieceCount ?? it.quantity} pz (kg)` : 'Peso real de balanza'}
                               className="flex-1 min-w-0 bg-navy border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory outline-none disabled:opacity-60"
                             />
                             <span className="text-xs text-ivory/65 font-bold shrink-0">{it.unit}</span>

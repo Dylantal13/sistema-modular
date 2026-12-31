@@ -26,6 +26,7 @@ import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBa
 const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
 const OrderDocumentsHistoryModal = dynamic(() => import('@/components/orders/OrderDocumentsHistoryModal'), { ssr: false });
 const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
+const ClientQuickOrderModal = dynamic(() => import('@/components/clients/ClientQuickOrderModal'), { ssr: false });
 import {
   resolveTicketSettings,
   printTicketSmart,
@@ -2337,91 +2338,42 @@ export default function MonitorPedidosPage() {
         document.getElementById('tenant-dashboard-root') ?? document.body,
       )}
 
-      {/* Modal Modificar Pedido */}
+      {/* Modal Modificar Pedido — abre el modal completo de Nuevo Pedido precargado */}
       {editingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
-          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => !savingOrderEdit && setEditingOrder(null)} />
-          <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-navy border border-ivory/15 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-ivory/10 flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-ivory">
-                  Modificar Pedido #{String(editingOrder.orderNumber).padStart(3, '0')}
-                </h3>
-                <p className="text-[11px] text-ivory/50">{editingOrder.customerName || 'Cliente'}</p>
-              </div>
-              <button
-                type="button"
-                disabled={savingOrderEdit}
-                onClick={() => setEditingOrder(null)}
-                className="p-1.5 rounded-lg text-ivory/50 hover:text-ivory hover:bg-white/5"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <div className="space-y-2">
-                {editItemsDraft.map((it, idx) => (
-                  <div key={`${it.name}-${idx}`} className="flex items-center justify-between gap-2 rounded-xl bg-navy-light border border-ivory/10 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-ivory truncate">{it.name}</p>
-                      <p className="text-[10px] text-ivory/50 tabular-nums">{fmtARS(it.unitPrice)} c/u</p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <DecimalInput
-                        min={0}
-                        step="any"
-                        value={it.quantity}
-                        onChange={(e) =>
-                          setEditItemsDraft((prev) =>
-                            prev.map((row, i) => (i === idx ? { ...row, quantity: e.target.value } : row)),
-                          )
-                        }
-                        className="w-16 px-2 py-1 rounded-lg bg-navy border border-ivory/15 focus:border-gold text-center text-xs font-bold text-ivory tabular-nums outline-none"
-                      />
-                      <span className="text-[11px] text-ivory/55">{it.sellByPieceVariableWeight ? 'pz' : (it.unit || 'u')}</span>
-                      <button
-                        type="button"
-                        onClick={() => setEditItemsDraft((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 text-ivory/40 hover:text-red-400 rounded-lg"
-                        title="Quitar ítem"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-ivory/60 mb-1">Observaciones</label>
-                <input
-                  value={editNotesDraft}
-                  onChange={(e) => setEditNotesDraft(e.target.value)}
-                  placeholder="Observaciones del pedido..."
-                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl px-3 py-2 text-xs text-ivory outline-none"
-                />
-              </div>
-            </div>
-            <div className="px-5 py-3 border-t border-ivory/10 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={savingOrderEdit}
-                onClick={() => setEditingOrder(null)}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/75"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={savingOrderEdit || editItemsDraft.length === 0}
-                onClick={handleSaveOrderEdit}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50"
-              >
-                {savingOrderEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Guardar cambios
-              </button>
-            </div>
-          </div>
-        </div>
+        <ClientQuickOrderModal
+          client={{
+            id: editingOrder.clientId || editingOrder.id,
+            name: editingOrder.customerName || `Pedido #${editingOrder.orderNumber}`,
+            phone: editingOrder.customerPhone ?? null,
+            address: editingOrder.deliveryAddress ?? null,
+          }}
+          lockedRoute={
+            editingOrder.routeId
+              ? {
+                  id: editingOrder.routeId,
+                  name: editingOrder.routeName || availableRoutes.find((r) => r.id === editingOrder.routeId)?.name || 'Ruta',
+                }
+              : null
+          }
+          editingOrder={{
+            id: editingOrder.id,
+            orderNumber: editingOrder.orderNumber,
+            notes: editingOrder.notes ?? null,
+            items: editingOrder.items.map((it) => ({
+              productId: it.productId,
+              name: it.name,
+              quantity: Number(it.quantity),
+              unitPrice: Number(it.unitPrice),
+              unit: it.unit,
+              sellByPieceVariableWeight: it.sellByPieceVariableWeight,
+            })),
+          }}
+          onClose={() => setEditingOrder(null)}
+          onSuccess={() => {
+            setEditingOrder(null);
+            void loadOrders(true);
+          }}
+        />
       )}
 
       {logisticsRoute && (

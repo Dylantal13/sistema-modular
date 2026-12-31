@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(pedidos,deposito): Modificar Pedido abre el modal completo precargado y Pesables arranca vacío para piezas` (23:25) — Edición completa de pedidos y peso real limpio en Pesables
+- **Modificar Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`):** al tocar *Modificar pedido* ahora se abre el modal completo de **Nuevo Pedido** precargado con los productos y observaciones del pedido (permitiendo agregar/quitar productos, cambiar cantidades/unidades y guardar con `PATCH /menu/orders/:id`), reemplazando el minicuadro anterior.
+- **Hoja de Pesables (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** los productos pesables sin pesar ahora arrancan con el campo de peso **vacío** (sin pre-llenar la cantidad de piezas como si fueran kg) y con etiqueta explícita `Solic.: X piezas (cargar peso total en kg)`.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(deposito): 5 pestañas en Depósito (Pesables/No Pesables planos, Verificación Admin con Solicitado+Pesado y Hoja de Ruta)` (23:06) — Nuevo flujo simplificado de Depósito
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
   - **Pesables** y **No Pesables** simplificados a listas planas sin agrupar por pedido ni botones de confirmación intermedios.
