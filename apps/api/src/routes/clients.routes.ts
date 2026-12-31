@@ -123,7 +123,15 @@ router.get('/', async (req: Request, res: Response) => {
     if (active === 'inactive') { where.isActive = false; delete where.deletedAt; }
     const andFilters: any[] = [];
     if (routeId === 'UNASSIGNED') {
-      andFilters.push({ deliveryRouteStops: { none: { route: { deletedAt: null } } } });
+      const assignedStops = await prisma.deliveryRouteStop.findMany({
+        where: { tenantId, clientId: { not: null }, route: { deletedAt: null } },
+        select: { clientId: true },
+        distinct: ['clientId'],
+      });
+      const assignedIds = assignedStops.map((s) => s.clientId).filter((id): id is string => Boolean(id));
+      if (assignedIds.length > 0) {
+        andFilters.push({ id: { notIn: assignedIds } });
+      }
       andFilters.push({
         OR: [
           { tags: null },
@@ -131,18 +139,30 @@ router.get('/', async (req: Request, res: Response) => {
         ],
       });
     } else if (routeId) {
-      const targetRoute = await prisma.deliveryRoute.findFirst({
-        where: { id: routeId, tenantId, deletedAt: null },
-        select: { id: true, name: true },
-      });
-      andFilters.push({
-        OR: [
-          { deliveryRouteStops: { some: { routeId, route: { deletedAt: null } } } },
-          ...(targetRoute
-            ? [{ tags: { contains: `Ruta: ${targetRoute.name}`, mode: 'insensitive' } }]
-            : []),
-        ],
-      });
+      const [targetRoute, routeStopsForFilter] = await Promise.all([
+        prisma.deliveryRoute.findFirst({
+          where: { id: routeId, tenantId, deletedAt: null },
+          select: { id: true, name: true },
+        }),
+        prisma.deliveryRouteStop.findMany({
+          where: { tenantId, routeId, clientId: { not: null }, route: { deletedAt: null } },
+          select: { clientId: true },
+          distinct: ['clientId'],
+        }),
+      ]);
+      const stopClientIds = routeStopsForFilter.map((s) => s.clientId).filter((id): id is string => Boolean(id));
+      const routeOr: any[] = [];
+      if (stopClientIds.length > 0) {
+        routeOr.push({ id: { in: stopClientIds } });
+      }
+      if (targetRoute) {
+        routeOr.push({ tags: { contains: `Ruta: ${targetRoute.name}`, mode: 'insensitive' } });
+      }
+      if (routeOr.length > 0) {
+        andFilters.push({ OR: routeOr });
+      } else {
+        andFilters.push({ id: '__no_match__' });
+      }
     }
     if (search) {
       const digits = search.replace(/\D/g, '');

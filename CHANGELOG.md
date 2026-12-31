@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(clients): corregir error 500 en filtro por ruta/zona (Client no tiene relación deliveryRouteStops)` (00:56) — Filtro por zona operativo al 100%
+- **API Clientes (`apps/api/src/routes/clients.routes.ts`):** `where.deliveryRouteStops` sobre `prisma.client` causaba error 500 en tiempo de ejecución porque `DeliveryRouteStop` referencia `clientId` sin relación en `Client`. Ahora consulta los `clientId` en `deliveryRouteStop` y filtra `Client` por `id: { in / notIn }` combinado con la etiqueta `Ruta: <nombre>`.
+- **Archivos:** `apps/api/src/routes/clients.routes.ts`, `CHANGELOG.md`.
+
 ### `feat(clientes): filtro de zonas/rutas en mobile como chips de selección rápida` (00:40) — Selección en 1 toque en celular
 - **Clientes (`apps/web/src/app/(dashboard)/clientes/page.tsx`):** en mobile (`< sm`), el filtro por ruta/zona ahora se muestra como chips horizontales scrolleables de selección rápida (`Todas`, `Sin ruta` y cada zona) en lugar de desplegable; en desktop se mantiene `CustomSelect`.
 - **Archivos:** `apps/web/src/app/(dashboard)/clientes/page.tsx`, `CHANGELOG.md`.
