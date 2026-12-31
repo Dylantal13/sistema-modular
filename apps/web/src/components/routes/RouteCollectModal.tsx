@@ -165,7 +165,7 @@ export default function RouteCollectModal({
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-ivory truncate">Registrar pago · {stop.label}</h3>
             <p className="text-[11px] text-ivory/50 mt-0.5">
-              {stop.orderMeta ? `Pedido #${stop.orderMeta.orderNumber}` : 'Entrega en ruta'} · Solo Administrador
+              {stop.orderMeta ? `Pedido #${stop.orderMeta.orderNumber}` : 'Entrega en ruta'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 text-ivory/50 hover:text-ivory rounded-lg">

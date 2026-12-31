@@ -2623,7 +2623,15 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
     }
 
     const rawItems = Array.isArray(order.items) ? (order.items as Array<Record<string, any>>) : [];
-    const validItems = rawItems.filter((it) => typeof it.productId === 'string' && it.productId.length > 0);
+    const candidateItems = rawItems.filter((it) => typeof it.productId === 'string' && it.productId.length > 0);
+    const existingProducts = candidateItems.length > 0
+      ? await prisma.product.findMany({
+          where: { id: { in: Array.from(new Set(candidateItems.map((it) => String(it.productId)))) }, tenantId },
+          select: { id: true },
+        })
+      : [];
+    const existingProdIds = new Set(existingProducts.map((p) => p.id));
+    const validItems = candidateItems.filter((it) => existingProdIds.has(String(it.productId)));
     const primaryDirect = payments.find((p) => p.method !== 'CREDIT_ACCOUNT');
     const salePm: 'CASH' | 'CARD' | 'TRANSFER' =
       primaryDirect?.method === 'CARD'
@@ -2646,12 +2654,18 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
           ...(validItems.length > 0
             ? {
                 items: {
-                  create: validItems.map((it) => ({
-                    productId: String(it.productId),
-                    quantity: Number(it.actualWeight ?? it.quantity ?? 1),
-                    unitPrice: Number(it.unitPrice ?? 0),
-                    subtotal: Number(it.subtotal ?? 0),
-                  })),
+                  create: validItems.map((it) => {
+                    const rawQty = Number(it.actualWeight ?? it.quantity ?? 1);
+                    const safeRaw = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
+                    const isDecimal = it.actualWeight != null || !Number.isInteger(safeRaw);
+                    return {
+                      productId: String(it.productId),
+                      quantity: Math.max(1, Math.round(safeRaw)),
+                      ...(isDecimal ? { weightQuantity: Math.round(safeRaw * 1000) / 1000 } : {}),
+                      unitPrice: Number(it.unitPrice ?? 0),
+                      subtotal: Number(it.subtotal ?? 0),
+                    };
+                  }),
                 },
               }
             : {}),
@@ -2671,6 +2685,7 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
           tx,
           tenantId,
           validItems.map((it) => ({ productId: String(it.productId), quantity: Number(it.actualWeight ?? it.quantity ?? 1) })),
+          { allowNegativeForOffline: true },
         );
       }
 

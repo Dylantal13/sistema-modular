@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(pedidos): corregir cobro / envío a Cuenta Corriente con pesos decimales o stock insuficiente y quitar leyenda "Solo Administrador"` (02:13) — Cobro de pedidos sin errores
+- **API Pedidos (`apps/api/src/routes/menu.routes.ts` — `POST /orders/:id/collect`):**
+  - Corrige la creación de `SaleItem` guardando `quantity` entero y `weightQuantity` decimal para productos pesados (ej. `2.9 kg`), valida que los `productId` existan en BD y pasa `allowNegativeForOffline: true` a `deductProductStockTx` para que el cobro/envío a Cuenta Corriente de un pedido ya entregado nunca se trabe por stock insuficiente.
+- **Modal de Cobro (`apps/web/src/components/routes/RouteCollectModal.tsx`):** eliminada la leyenda `· Solo Administrador` del subtítulo.
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `apps/web/src/components/routes/RouteCollectModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(inventario): garantizar apertura directa en pestaña Lista de Precios al navegar desde Nuevo Pedido` (02:06) — Navegación confiable a Lista de Precios
 - **Inventario y Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`):** guarda el intent de navegación en `sessionStorage` además de la URL (`?tab=price-lists&focusProduct=...`) y habilita también `FRANCHISE_ADMIN` en `isAdmin` para que siempre abra directamente la pestaña **Lista de Precios** y enfoque el producto.
 - **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
