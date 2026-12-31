@@ -1155,6 +1155,129 @@ export default function MonitorPedidosPage() {
     </div>
   );
 
+  const handlePreviewSampleRouteSheet = () => {
+    setPaperMenuOpen(false);
+    const store = (tenant?.name ?? 'Mi Comercio').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const printedAt = new Date().toLocaleString('es-AR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const sampleOrders = [
+      {
+        num: '014',
+        client: 'Despensa La Esquina',
+        address: 'Av. San Martín 1420, Oberá',
+        phone: '3755-481290',
+        notes: 'Entregar por puerta lateral antes de las 12 hs',
+        debt: 18500,
+        items: [
+          { name: 'Cremoso Tradicional Paulina', loc: 'Cámara', qty: '2 pz', weight: '8.35 kg', sub: '$ 45.090' },
+          { name: 'Barra Tybo La Paulina', loc: 'Cámara', qty: '1 pz', weight: '3.90 kg', sub: '$ 26.520' },
+          { name: 'Dulce de Leche x 400g', loc: 'Secos', qty: '6 u', weight: '—', sub: '$ 14.400' },
+        ],
+        total: '$ 86.010',
+      },
+      {
+        num: '015',
+        client: 'Autoservicio Don Pedro',
+        address: 'Calle Sarmiento 580, Oberá',
+        phone: '3755-612044',
+        notes: '',
+        debt: 0,
+        items: [
+          { name: 'Jamón Cocido Natural', loc: 'Cámara', qty: '2 pz', weight: '7.60 kg', sub: '$ 53.200' },
+          { name: 'Queso Sardo Estacionado', loc: 'Cámara', qty: '3 pz', weight: '9.15 kg', sub: '$ 73.200' },
+          { name: 'Manteca 200g x Caja (12 u)', loc: 'Cámara', qty: '1 cj', weight: '—', sub: '$ 28.800' },
+          { name: 'Aceitunas Verdes x 2 kg', loc: 'Secos', qty: '2 u', weight: '—', sub: '$ 15.600' },
+        ],
+        total: '$ 170.800',
+      },
+      {
+        num: '016',
+        client: 'Fiambrería El Trébol',
+        address: 'Ruta 14 Km 872, Oberá',
+        phone: '3755-550112',
+        notes: 'Poner los de fecha corta aparte',
+        debt: 42000,
+        items: [
+          { name: 'Mortadela Bocha', loc: 'Cámara', qty: '2 pz', weight: '6.40 kg', sub: '$ 24.320' },
+          { name: 'Salame Milán', loc: 'Cámara', qty: '2 pz', weight: '4.10 kg', sub: '$ 32.800' },
+        ],
+        total: '$ 57.120',
+      },
+      {
+        num: '017',
+        client: 'Kiosco y Almacén Norte',
+        address: 'Av. Libertad 310, Oberá',
+        phone: '3755-409981',
+        notes: '',
+        debt: 0,
+        items: [
+          { name: 'Cremoso Tradicional Paulina', loc: 'Cámara', qty: '1 pz', weight: '4.20 kg', sub: '$ 22.680' },
+          { name: 'Yogur Bebible 1L (pack x6)', loc: 'Cámara', qty: '2 pack', weight: '—', sub: '$ 19.200' },
+        ],
+        total: '$ 41.880',
+      },
+    ];
+    const blocks = sampleOrders.map((o, idx) => {
+      const rows = o.items.map((it) => `<tr>
+        <td style="text-align:center;width:28px;font-size:14px">☐</td>
+        <td>${it.name} <small style="color:#666">[${it.loc}]</small></td>
+        <td class="num">${it.qty}</td>
+        <td class="num"><strong>${it.weight}</strong></td>
+        <td class="num">${it.sub}</td>
+      </tr>`).join('');
+      const debtLine = o.debt > 0
+        ? `<div style="margin-top:6px;padding:6px;background:#fff7ed;border:1px solid #f59e0b;"><strong>Deuda acumulada en Cta. Cte.:</strong> ${fmtARS(o.debt)}</div>`
+        : '';
+      return `<div class="box">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;">
+          <div>
+            <strong>${idx + 1}. Pedido #${o.num} · ${o.client}</strong>
+            <br/><small>Ruta/Zona: Oberá Nelson (EJEMPLO) · ${o.address} · Tel: ${o.phone}</small>
+          </div>
+          <div style="font-size:15px;font-weight:800;">Total: ${o.total}</div>
+        </div>
+        <table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cant.</th><th class="num">Peso</th><th class="num">Subtotal</th></tr></thead><tbody>${rows}</tbody></table>
+        ${o.notes ? `<div style="font-size:11px;color:#444;">Obs: ${o.notes}</div>` : ''}
+        ${debtLine}
+        <div style="margin-top:8px;padding:7px 8px;border:1px solid #999;border-radius:4px;font-size:11px;background:#fafafa;">
+          <strong>Cobranza (completar en entrega):</strong>
+          &nbsp; ☐ Efectivo &nbsp; ☐ Transferencia &nbsp; ☐ Parcial: $__________ &nbsp; ☐ Cta. Cte. &nbsp; ☐ Sin cobrar
+          <div style="margin-top:5px;">Obs. / Firma receptor: ___________________________________________________________</div>
+        </div>
+      </div>`;
+    }).join('');
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) {
+      toast.error('Permití ventanas emergentes para ver la vista previa');
+      return;
+    }
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Hoja de Ruta de Ejemplo — ${store}</title><style>
+      body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:0;padding:16px;}
+      h1{font-size:18px;margin:0 0 4px;}
+      .meta{color:#444;font-size:11px;margin-bottom:12px;}
+      table{width:100%;border-collapse:collapse;margin-bottom:10px;}
+      th,td{border:1px solid #ccc;padding:5px 8px;text-align:left;vertical-align:top;}
+      th{background:#f3f4f6;font-size:11px;text-transform:uppercase;}
+      .num{text-align:right;font-variant-numeric:tabular-nums;}
+      .box{border:1.5px dashed #333;padding:10px;margin-bottom:10px;page-break-inside:avoid;}
+      .sample-bar{background:#fef3c7;border:1px solid #f59e0b;padding:6px 10px;margin-bottom:12px;font-size:11px;font-weight:700;color:#92400e;border-radius:6px;}
+      @media print{@page{size:A4 portrait;margin:0;}body{padding:12mm;}.sample-bar{display:none;}}
+    </style></head><body>
+      <div class="sample-bar">MODELO DE EJEMPLO — Así se imprime una Hoja de Ruta completa con pedidos, pesos reales y casillero de cobranza manual.</div>
+      <h1>Hoja de Ruta — Hoja #1 — Oberá Nelson (Ejemplo)</h1>
+      <div class="meta">${store} · Impreso: <strong>${printedAt}</strong> · Pedidos: 4 · Repartidor: Nelson · Total Ruta: <strong>$ 355.810</strong></div>
+      ${blocks}
+      <script>window.onload=function(){window.print();};</script>
+    </body></html>`);
+    win.document.close();
+  };
+
   // Vista simplificada y 100% responsive para Empleados (Depósito / Repartidor):
   // Solo muestra las Hojas activas centradas en pantalla para intercambiar entre grupos de hojas.
   if (!isAdminUser && !isGastro) {
@@ -1348,6 +1471,16 @@ export default function MonitorPedidosPage() {
                             {thermalPrinterName ? thermalPrinterName : 'Vía Chrome'}
                           </strong>
                         </p>
+                      </div>
+                      <div className="mt-1 pt-1 border-t border-ivory/10">
+                        <button
+                          type="button"
+                          onClick={handlePreviewSampleRouteSheet}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-bold text-gold hover:bg-gold/10 transition-colors"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                          <span>Hoja de Ruta (ejemplo)</span>
+                        </button>
                       </div>
                     </div>
                   </>
@@ -1763,6 +1896,9 @@ export default function MonitorPedidosPage() {
                         <div className="flex flex-wrap gap-1.5 pt-1 min-w-0">
                           {order.items.map((item, idx) => {
                             const unitLbl = item.sellByPieceVariableWeight ? 'pz' : (item.unit || 'u');
+                            const isUnweighedPiece =
+                              Boolean(item.sellByPieceVariableWeight) &&
+                              !(item.actualWeight != null && item.actualWeight > 0);
                             return (
                               <span
                                 key={idx}
@@ -1772,12 +1908,25 @@ export default function MonitorPedidosPage() {
                                   {item.quantity} {unitLbl}
                                 </strong>
                                 <span className="break-words">{item.name}</span>
-                                {item.actualWeight != null && item.actualWeight > 0 && (
-                                  <span className="text-[11px] text-emerald-400 font-semibold tabular-nums shrink-0">
-                                    ({item.actualWeight} kg)
-                                  </span>
+                                {item.actualWeight != null && item.actualWeight > 0 ? (
+                                  <>
+                                    <span className="text-[11px] text-emerald-400 font-semibold tabular-nums shrink-0">
+                                      ({item.actualWeight} kg)
+                                    </span>
+                                    <span className="text-ivory/45 tabular-nums shrink-0">{fmtARS(item.subtotal)}</span>
+                                  </>
+                                ) : isUnweighedPiece ? (
+                                  <>
+                                    <span className="text-ivory/55 tabular-nums shrink-0">
+                                      · {fmtARS(item.unitPrice)}/kg
+                                    </span>
+                                    <span className="px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400 shrink-0">
+                                      sin pesar
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="text-ivory/45 tabular-nums shrink-0">{fmtARS(item.subtotal)}</span>
                                 )}
-                                <span className="text-ivory/45 tabular-nums shrink-0">{fmtARS(item.subtotal)}</span>
                               </span>
                             );
                           })}
@@ -1822,13 +1971,36 @@ export default function MonitorPedidosPage() {
                       </div>
 
                       {/* Derecha: Total + Acción principal + Menú Acciones (sin botones huérfanos en mobile) */}
+                      {(() => {
+                        const hasUnweighedPieces = order.items.some(
+                          (it) => Boolean(it.sellByPieceVariableWeight) && !(it.actualWeight != null && it.actualWeight > 0),
+                        );
+                        const nonWeighTotal = order.items.reduce((acc, it) => {
+                          const unweighed = Boolean(it.sellByPieceVariableWeight) && !(it.actualWeight != null && it.actualWeight > 0);
+                          return unweighed ? acc : acc + Number(it.subtotal || 0);
+                        }, 0);
+                        return (
                       <div className="flex flex-col gap-2.5 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[220px] flex-shrink-0">
                         <div className="flex items-center justify-between lg:justify-end gap-3">
                           <div className="text-left lg:text-right">
-                            <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">Total</p>
-                            <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
-                              {fmtARS(order.total)}
+                            <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">
+                              {hasUnweighedPieces ? 'Total estimado' : 'Total'}
                             </p>
+                            {hasUnweighedPieces ? (
+                              nonWeighTotal > 0 ? (
+                                <p className="text-sm font-extrabold text-amber-400 tabular-nums leading-tight">
+                                  {fmtARS(nonWeighTotal)} <span className="text-[11px] font-bold">+ pesables</span>
+                                </p>
+                              ) : (
+                                <p className="text-xs font-extrabold text-amber-400 leading-tight">
+                                  A definir al pesar
+                                </p>
+                              )
+                            ) : (
+                              <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
+                                {fmtARS(order.total)}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex items-center flex-wrap gap-1.5">
@@ -1856,9 +2028,14 @@ export default function MonitorPedidosPage() {
                             {isAdminUser && !order.saleId && order.status !== 'CANCELLED' && Number(order.total) > 0 && (
                               <button
                                 type="button"
+                                disabled={hasUnweighedPieces}
                                 onClick={() => setCollectOrder(order)}
-                                title="Registrar pago completo, pago parcial o enviar a Cuenta Corriente"
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors"
+                                title={
+                                  hasUnweighedPieces
+                                    ? 'Falta cargar el peso real de las piezas en Depósito antes de cobrar'
+                                    : 'Registrar pago completo, pago parcial o enviar a Cuenta Corriente'
+                                }
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <DollarSign className="w-3.5 h-3.5 shrink-0" />
                                 <span>Cobrar</span>
@@ -1868,9 +2045,14 @@ export default function MonitorPedidosPage() {
                             {isAdminUser && order.status !== 'CANCELLED' && (
                               <button
                                 type="button"
+                                disabled={hasUnweighedPieces}
                                 onClick={() => setDocConfirmOrder(order)}
-                                title="Confirmar y emitir Prefactura o Factura ARCA"
-                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
+                                title={
+                                  hasUnweighedPieces
+                                    ? 'Falta cargar el peso real de las piezas en Depósito antes de facturar'
+                                    : 'Confirmar y emitir Prefactura o Factura ARCA'
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <FileText className="w-3.5 h-3.5 shrink-0" />
                                 <span className="hidden sm:inline">Prefactura / ARCA</span>
@@ -1888,6 +2070,8 @@ export default function MonitorPedidosPage() {
                           </div>
                         </div>
                       </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(pedidos): mostrar precio /kg y total "A definir al pesar" en piezas sin pesar + Hoja de Ruta de ejemplo en desplegable de hoja` (13:38) — Montos claros antes de pesar y modelo de Hoja de Ruta
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
+  - Para piezas pesables todavía sin pesar en Depósito, cada ítem muestra **`X pz <Producto> · $ precio/kg (sin pesar)`** (el precio `/kg` de la lista del cliente, sin multiplicarlo por piezas) y el total muestra **`A definir al pesar`** (o **`Total estimado`** con no pesables + `+ pesables`), bloqueando **Cobrar** y **Prefactura / ARCA** hasta cargar el peso real.
+  - Agregado el botón **"Hoja de Ruta (ejemplo)"** al final del menú desplegable de tamaño de hoja (`80mm 2x`), que abre una vista previa/PDF modelo completa con 4 pedidos, varios productos pesables y no pesables, saldos de Cta. Cte. y casilleros de cobranza manual.
+- **Archivos:** `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito,pedidos): rediseñar bloque de pedidos en cola centrado ("Generar hoja") y dar peso visual primario al botón Depósito` (13:27) — Jerarquía visual clara en Depósito y Pedidos
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** simplificado y centrado el bloque superior de pedidos en cola por ruta (sin ícono de estrellas), destacando en grande **`X pedido(s) en cola`** + nombre de la ruta y el botón sólido **`Generar hoja`**.
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** promovido el botón **Depósito** a botón primario sólido (`bg-gold text-navy font-extrabold shadow-sm`, ancho completo en mobile) con badge numérico de pedidos en cola pendientes de hoja.
