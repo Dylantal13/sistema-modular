@@ -377,6 +377,12 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
       };
     });
     const total = Math.round(orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0) * 100) / 100;
+    if (!(total > 0)) {
+      res.status(400).json({
+        error: 'No se puede cargar un pedido con monto $0. Asigná un precio mayor a $0 a los productos antes de crear el pedido.',
+      });
+      return;
+    }
 
     if (parsed.mode === 'ORDER') {
       const createdOrder = await prisma.$transaction(async (tx) => {

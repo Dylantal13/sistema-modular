@@ -378,6 +378,10 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
       toast.warning('Agregá al menos un producto');
       return;
     }
+    if (!(total > 0)) {
+      toast.error('No se puede cargar un pedido con monto $0. Revisá el precio de los productos en Inventario o Lista de Precios.');
+      return;
+    }
     if (!editingOrder && !activeClient) {
       toast.warning('Seleccioná un cliente antes de continuar');
       return;
@@ -903,20 +907,25 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
             <div className="px-4 py-3 border-t border-ivory/10 bg-navy/60 space-y-2.5 shrink-0">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-ivory/60">Total estimado del pedido</span>
-                <span className="text-lg font-extrabold text-gold tabular-nums">{fmtARS(total)}</span>
+                <span className={`text-lg font-extrabold tabular-nums ${total > 0 ? 'text-gold' : 'text-red-400'}`}>{fmtARS(total)}</span>
               </div>
+              {cart.length > 0 && !(total > 0) && (
+                <p className="text-[11px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                  No se puede cargar un pedido con monto $0. Cargá un precio mayor a $0 en Inventario o Lista de Precios.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={submitting || cart.length === 0}
+                  disabled={submitting || cart.length === 0 || !(total > 0)}
                   onClick={() => handleSubmit(true)}
-                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-ivory disabled:opacity-40"
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-ivory/15 text-xs font-bold text-ivory disabled:opacity-40"
                 >
                   <Printer className="w-3.5 h-3.5 text-gold" /> Guardar + Proforma
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || cart.length === 0}
+                  disabled={submitting || cart.length === 0 || !(total > 0)}
                   onClick={() => handleSubmit(false)}
                   className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-40"
                 >

@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `fix(pedidos): impedir cargar pedidos con monto $0 y limpiar pedidos $0 existentes` (01:07) — Bloqueo de pedidos en $0 y limpieza en BD
+- **API y Frontend (`apps/api/src/routes/clients.routes.ts`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** impide crear o guardar pedidos con `total <= 0`, deshabilitando el botón con aviso claro cuando el total es `$0` y validando también en backend (`400`).
+- **Migración SQL (`packages/database/prisma/migrations/20261231011000_cleanup_zero_total_orders/migration.sql`):** elimina automáticamente al desplegar los pedidos existentes con `total <= 0` sin venta asociada (`saleId IS NULL`) y sus paradas vinculadas.
+- **Archivos:** `packages/database/prisma/migrations/20261231011000_cleanup_zero_total_orders/migration.sql`, `apps/api/src/routes/clients.routes.ts`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(clients): corregir error 500 en filtro por ruta/zona (Client no tiene relación deliveryRouteStops)` (00:56) — Filtro por zona operativo al 100%
 - **API Clientes (`apps/api/src/routes/clients.routes.ts`):** `where.deliveryRouteStops` sobre `prisma.client` causaba error 500 en tiempo de ejecución porque `DeliveryRouteStop` referencia `clientId` sin relación en `Client`. Ahora consulta los `clientId` en `deliveryRouteStop` y filtra `Client` por `id: { in / notIn }` combinado con la etiqueta `Ruta: <nombre>`.
 - **Archivos:** `apps/api/src/routes/clients.routes.ts`, `CHANGELOG.md`.
