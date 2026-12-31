@@ -427,7 +427,7 @@ export default function BillingPage() {
     }
   };
 
-  const handlePrintSampleInvoice = (kind: 'AFIP_C' | 'REMITO') => {
+  const handlePrintSampleInvoice = (kind: 'AFIP_C' | 'REMITO' | 'PROFORMA') => {
     const sampleSale: Sale = {
       id: 'PRUEBA0001',
       total: '24500',
@@ -462,6 +462,47 @@ export default function BillingPage() {
       };
       printDoc(sampleSale, sampleDoc, tenant?.name ?? 'Mi Comercio');
       toast.info('Vista previa de Remito de prueba abierta (no se guardó ni envió a ARCA)');
+      return;
+    }
+    if (kind === 'PROFORMA') {
+      const cfg = resolveTicketSettings(tenant);
+      const sampleProforma: PrintableInvoiceData = {
+        documentId: 'sample-proforma',
+        invoiceType: 'PROFORMA',
+        docNumber: 'PF-0001',
+        storeName: tenant?.name ?? 'Mi Comercio',
+        storeAddress: tenant?.address ?? null,
+        storePhone: tenant?.phone ?? null,
+        emitterCuit: afipMeta.cuit ?? null,
+        puntoVenta: afipMeta.puntoVenta ?? null,
+        dateLabel: new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }),
+        createdAt: new Date().toISOString(),
+        recipientName: 'Cliente de Prueba SRL',
+        recipientDoc: '30-71234567-8',
+        paymentMethodLabel: 'Transferencia',
+        items: [
+          { name: 'Producto de Prueba A', qty: 2, unitPrice: 8500, subtotal: 17000 },
+          { name: 'Producto de Prueba B', qty: 1, unitPrice: 7500, subtotal: 7500 },
+        ],
+        total: 24500,
+        cae: null,
+        caeExpiry: null,
+        afipQrUrl: null,
+        simulated: true,
+      };
+      const pdfBlob = buildInvoicePdfBlob(sampleProforma, cfg);
+      const pdfUrl = URL.createObjectURL(pdfBlob);
+      const opened = window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        const a = document.createElement('a');
+        a.href = pdfUrl;
+        a.download = `muestra-proforma-${cfg.paperSize}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000);
+      toast.info(`PDF de Proforma de muestra generado en tamaño exacto ${cfg.paperSize} (sin validez fiscal)`);
       return;
     }
     const sampleQrPayload = {
@@ -1190,6 +1231,18 @@ export default function BillingPage() {
                   >
                     <Receipt className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                     Probar Factura + QR
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      handlePrintSampleInvoice('PROFORMA');
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/5 text-xs font-semibold text-ivory/85 hover:text-ivory transition-colors text-left"
+                  >
+                    <FilePenLine className="w-3.5 h-3.5 text-gold shrink-0" />
+                    Probar Proforma
                   </button>
 
                   <button

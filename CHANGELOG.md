@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `feat(billing): agregar opción "Probar Proforma" en Herramientas de Facturación ARCA` (22:08) — Muestra PDF de Proforma en tamaño exacto
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** agregada la opción **"Probar Proforma"** dentro del menú **Herramientas**, generando un PDF de muestra en el tamaño de papel configurado (`58mm`, `80mm` o `A4`) sin validez fiscal.
+- **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos): quitar subtítulo técnico del modal Historial de Facturas y Proformas` (22:04) — Copy más limpio en modal de Documentos
 - **Historial de Documentos (`apps/web/src/components/orders/OrderDocumentsHistoryModal.tsx`):** eliminado el subtítulo técnico sobre carpeta local y espacio en servidor.
 - **Archivos:** `apps/web/src/components/orders/OrderDocumentsHistoryModal.tsx`, `CHANGELOG.md`.
