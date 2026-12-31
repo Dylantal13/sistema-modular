@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-30
 
+### `39d7108` (22:51) — Agregar línea de troquelado (`✂`) entre etiquetas de bandeja/caja en Depósito
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):** agregada línea punteada de troquelado (`✂ - - - - - ✂`) con margen entre etiquetas en `handlePrintBoxLabels` para facilitar el corte manual.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos,rutas): stock en pz al pedir por kg, unidad + ruta en Pedidos y Depósito solo con rutas pendientes` (22:40) — Pulido operativo en Pedidos, Nuevo Pedido y Hojas de Depósito
 - **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** en productos *Pieza pesable (/kg)*, el stock mostrado ahora permanece siempre en `pz` (`Stock: X pz · se vende /kg`) aunque se seleccione pedir en `Kg`.
 - **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
