@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2026-12-31
 
+### `feat(pedidos,inventario): bloquear piezas pesables sin peso aprox. en Nuevo Pedido con acceso directo a Editar Producto` (02:30) — Guía directa al campo de peso aproximado
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** bloquea agregar productos de tipo *Pieza pesable (`/kg`)* que no tengan cargado el peso aproximado por pieza y muestra el botón **"Cargá el peso aprox. por pieza"** (junto al de costo por kg si también falta el precio), conservando el borrador del pedido.
+- **Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`):** al llegar con `?editProduct=<id>&focusField=estimatedPieceWeight` (y respaldo en `sessionStorage`), abre automáticamente el modal de **Editar Producto** enfocando y resaltando el campo **Peso aproximado por pieza (kg)**.
+- **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(inventario,pedidos): peso aprox. por pieza obligatorio en piezas pesables y descuento exacto de stock en piezas al crear pedidos` (02:23) — Stock consistente en piezas pesables
 - **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/api/src/routes/products.routes.ts`):**
   - El campo **"Peso aproximado por pieza (kg) *"** ahora aparece visible y obligatorio (frontend + backend) siempre que un producto es de tipo **Pieza (se vende por kg)**.

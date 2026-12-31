@@ -188,32 +188,69 @@ export default function InventoryPage() {
   const [locationFilter, setLocationFilter] = useState('');
   const [inventorySection, setInventorySection] = useState<'products' | 'price-lists'>('products');
   const [focusPriceListProductId, setFocusPriceListProductId] = useState<string | undefined>(undefined);
+  const [pendingEditProductId, setPendingEditProductId] = useState<string | null>(null);
+  const [focusProductField, setFocusProductField] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !isAdmin || isGastroSuppliesOnly) return;
     let targetTab: string | null = null;
     let focusProd: string | null = null;
+    let editProd: string | null = null;
+    let focusFld: string | null = null;
     const sp = new URLSearchParams(window.location.search);
     targetTab = sp.get('tab');
     focusProd = sp.get('focusProduct');
+    editProd = sp.get('editProduct');
+    focusFld = sp.get('focusField');
     try {
       const rawIntent = sessionStorage.getItem('sm_inventory_nav_intent');
       if (rawIntent) {
-        const parsed = JSON.parse(rawIntent) as { tab?: string; focusProduct?: string; at?: number };
+        const parsed = JSON.parse(rawIntent) as {
+          tab?: string;
+          focusProduct?: string;
+          editProduct?: string;
+          focusField?: string;
+          at?: number;
+        };
         if (parsed.at && Date.now() - parsed.at < 30_000) {
           if (!targetTab && parsed.tab) targetTab = parsed.tab;
           if (!focusProd && parsed.focusProduct) focusProd = parsed.focusProduct;
+          if (!editProd && parsed.editProduct) editProd = parsed.editProduct;
+          if (!focusFld && parsed.focusField) focusFld = parsed.focusField;
         }
         sessionStorage.removeItem('sm_inventory_nav_intent');
       }
     } catch {
       /* ignore */
     }
-    if (targetTab === 'price-lists' || focusProd) {
+    if (editProd) {
+      setInventorySection('products');
+      setPendingEditProductId(editProd);
+      setFocusProductField(focusFld || undefined);
+    } else if (targetTab === 'price-lists' || focusProd) {
       setInventorySection('price-lists');
       if (focusProd) setFocusPriceListProductId(focusProd);
     }
   }, [isAdmin, isGastroSuppliesOnly]);
+
+  // Abrir automáticamente el modal de edición cuando viene desde "Cargá el peso aprox. por pieza"
+  useEffect(() => {
+    if (!pendingEditProductId || isLoading) return;
+    const inPage = products.find((p) => p.id === pendingEditProductId);
+    if (inPage) {
+      setPendingEditProductId(null);
+      openEdit(inPage);
+      return;
+    }
+    const targetId = pendingEditProductId;
+    setPendingEditProductId(null);
+    api.get<Product>(`/products/${targetId}`, { headers: { 'x-no-cache': '1' } })
+      .then(({ data }) => {
+        if (data?.id) openEdit(data);
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEditProductId, isLoading, products]);
   const [stockControlOpen, setStockControlOpen] = useState(false);
   const [supplyTab,  setSupplyTab]  = useState<'ALL' | 'SALE' | 'INTERNAL'>(isGastroSuppliesOnly ? 'INTERNAL' : 'ALL');
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
@@ -2574,11 +2611,15 @@ tr:nth-child(even) td{background:#fafafa}
           onOpenPriceLists={() => setPriceListsModalOpen(true)}
           onDelete={editTarget ? () => setDeleteTarget(editTarget) : undefined}
           onSave={handleSave}
-          onClose={closeProductModalWithAutoDraft}
+          onClose={() => {
+            setFocusProductField(undefined);
+            closeProductModalWithAutoDraft();
+          }}
           saving={saving}
           formError={formError}
           scaleNotice={scaleEnabled ? scaleNotice : null}
-          autoFocusName={autoFocusName}
+          autoFocusName={autoFocusName && !focusProductField}
+          focusField={focusProductField}
           onReadScaleNow={scaleEnabled ? handleReadScaleInsideModal : undefined}
           readingScale={readingScale}
         />

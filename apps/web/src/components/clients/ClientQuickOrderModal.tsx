@@ -323,12 +323,17 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
 
   const addProduct = (p: LiteProduct) => {
     const unitPrice = resolvePrice(p, priceListId);
+    const missingEstWeight = Boolean(p.sellByPieceVariableWeight && !(Number(p.estimatedPieceWeight) > 0));
     if (!(unitPrice > 0)) {
       toast.warning(
         p.sellByPieceVariableWeight || p.sellByWeight
           ? `Cargá el costo por kg de "${p.name}" en Lista de Precios antes de agregarlo.`
           : `Cargá el precio de "${p.name}" antes de agregarlo.`,
       );
+      return;
+    }
+    if (missingEstWeight) {
+      toast.warning(`Cargá el peso aproximado por pieza de "${p.name}" en Inventario antes de agregarlo.`);
       return;
     }
     setCart((prev) => {
@@ -606,24 +611,26 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                     const unitLbl = p.sellByPieceVariableWeight ? activeOrderUnit : (p.unit || 'u');
                     const isFractional = (p.sellByPieceVariableWeight && activeOrderUnit === 'kg') || (!p.sellByPieceVariableWeight && p.sellByWeight && unitLbl !== 'u' && unitLbl !== 'pz');
                     const hasNoPrice = !(pr > 0);
+                    const missingEstWeight = Boolean(p.sellByPieceVariableWeight && !(Number(p.estimatedPieceWeight) > 0));
+                    const isBlocked = hasNoPrice || missingEstWeight;
                     const isWeighKg = Boolean(p.sellByPieceVariableWeight || p.sellByWeight);
                     return (
                       <div
                         key={p.id}
-                        role={hasNoPrice ? undefined : 'button'}
-                        tabIndex={hasNoPrice ? undefined : 0}
+                        role={isBlocked ? undefined : 'button'}
+                        tabIndex={isBlocked ? undefined : 0}
                         onMouseEnter={() => setHighlightedIdx(idx)}
                         onClick={() => {
-                          if (!hasNoPrice) addProduct(p);
+                          if (!isBlocked) addProduct(p);
                         }}
                         onKeyDown={(e) => {
-                          if (!hasNoPrice && (e.key === 'Enter' || e.key === ' ')) {
+                          if (!isBlocked && (e.key === 'Enter' || e.key === ' ')) {
                             e.preventDefault();
                             addProduct(p);
                           }
                         }}
                         className={`text-left p-2.5 rounded-xl border transition-colors flex flex-col gap-2 min-w-0 ${
-                          hasNoPrice
+                          isBlocked
                             ? 'bg-navy/40 border-amber-500/35'
                             : inCartQty > 0
                               ? 'bg-gold/10 border-gold/55 cursor-pointer'
@@ -677,42 +684,73 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                           </div>
                         </div>
 
-                        {hasNoPrice && (
+                        {isBlocked && (
                           <div
-                            className="pt-1.5 border-t border-amber-500/20"
+                            className="pt-1.5 border-t border-amber-500/20 space-y-1.5"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {isAdmin ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  try {
-                                    sessionStorage.setItem(
-                                      'sm_inventory_nav_intent',
-                                      JSON.stringify({ tab: 'price-lists', focusProduct: p.id, at: Date.now() }),
-                                    );
-                                  } catch {
-                                    /* ignore */
-                                  }
-                                  onClose();
-                                  router.push(`/inventory?tab=price-lists&focusProduct=${encodeURIComponent(p.id)}`);
-                                }}
-                                className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-400 transition-colors"
-                              >
-                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isWeighKg ? 'Cargá su costo por kg' : 'Cargá su precio'}</span>
-                                <ArrowRight className="w-3 h-3 shrink-0" />
-                              </button>
-                            ) : (
-                              <div className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
-                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                <span>{isWeighKg ? 'Sin costo por kg · Avisá al admin' : 'Sin precio cargado · Avisá al admin'}</span>
-                              </div>
+                            {hasNoPrice && (
+                              isAdmin ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    try {
+                                      sessionStorage.setItem(
+                                        'sm_inventory_nav_intent',
+                                        JSON.stringify({ tab: 'price-lists', focusProduct: p.id, at: Date.now() }),
+                                      );
+                                    } catch {
+                                      /* ignore */
+                                    }
+                                    onClose();
+                                    router.push(`/inventory?tab=price-lists&focusProduct=${encodeURIComponent(p.id)}`);
+                                  }}
+                                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-400 transition-colors"
+                                >
+                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{isWeighKg ? 'Cargá su costo por kg' : 'Cargá su precio'}</span>
+                                  <ArrowRight className="w-3 h-3 shrink-0" />
+                                </button>
+                              ) : (
+                                <div className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
+                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{isWeighKg ? 'Sin costo por kg · Avisá al admin' : 'Sin precio cargado · Avisá al admin'}</span>
+                                </div>
+                              )
+                            )}
+                            {missingEstWeight && (
+                              isAdmin ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    try {
+                                      sessionStorage.setItem(
+                                        'sm_inventory_nav_intent',
+                                        JSON.stringify({ editProduct: p.id, focusField: 'estimatedPieceWeight', at: Date.now() }),
+                                      );
+                                    } catch {
+                                      /* ignore */
+                                    }
+                                    onClose();
+                                    router.push(`/inventory?editProduct=${encodeURIComponent(p.id)}&focusField=estimatedPieceWeight`);
+                                  }}
+                                  className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-400 transition-colors"
+                                >
+                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Cargá el peso aprox. por pieza</span>
+                                  <ArrowRight className="w-3 h-3 shrink-0" />
+                                </button>
+                              ) : (
+                                <div className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-semibold text-amber-400">
+                                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Falta peso aprox. por pieza · Avisá al admin</span>
+                                </div>
+                              )
                             )}
                           </div>
                         )}
 
-                        {!hasNoPrice && inCartQty > 0 && (
+                        {!isBlocked && inCartQty > 0 && (
                           <div
                             className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-ivory/10"
                             onClick={(e) => e.stopPropagation()}

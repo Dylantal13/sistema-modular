@@ -94,6 +94,7 @@ interface Props {
   formError: string | null;
   scaleNotice?: string | null;
   autoFocusName?: boolean;
+  focusField?: string;
   onReadScaleNow?: () => void;
   readingScale?: boolean;
   /** Modo alta rápida desde Nueva Orden de Compra: solo pestaña Básico y stock inicial 0 (solo stock mínimo editable). */
@@ -133,6 +134,7 @@ export default function ProductFormModal({
   formError,
   scaleNotice,
   autoFocusName,
+  focusField,
   onReadScaleNow,
   readingScale,
   quickPurchaseMode = false,
@@ -566,14 +568,20 @@ export default function ProductFormModal({
                           Peso aproximado por pieza (kg) *
                         </label>
                         <DecimalInput
+                          id="pf-estimated-piece-weight"
                           min={0.01}
                           step="0.01"
                           allowDecimals
                           required
+                          autoFocus={focusField === 'estimatedPieceWeight'}
                           value={form.estimatedPieceWeight}
                           onChange={(e) => setForm((f) => ({ ...f, estimatedPieceWeight: e.target.value }))}
                           placeholder="Ej: 4.5 (kg promedio por horma o pieza)"
-                          className="w-full bg-navy-light border border-gold/40 focus:border-gold text-ivory placeholder-ivory/30 text-sm tabular-nums rounded-xl px-3 py-2 outline-none"
+                          className={`w-full bg-navy-light border text-ivory placeholder-ivory/30 text-sm tabular-nums rounded-xl px-3 py-2 outline-none ${
+                            focusField === 'estimatedPieceWeight'
+                              ? 'border-gold ring-2 ring-gold/45'
+                              : 'border-gold/40 focus:border-gold'
+                          }`}
                         />
                         <p className="text-[10px] text-ivory/50 mt-1">
                           Obligatorio para piezas pesables: se usa para calcular y descontar el stock en piezas cuando se vende por kg.
