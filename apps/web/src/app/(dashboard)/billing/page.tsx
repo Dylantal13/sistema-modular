@@ -1782,7 +1782,7 @@ export default function BillingPage() {
                       const isAlreadyInvoiced = Boolean(primaryArcaDoc || sale.cae || sale.invoiceStatus === 'ISSUED');
                       const isEmittingThis = Boolean(emittingSaleIds[sale.id]);
                       return (
-                        <div className={`pt-1 flex flex-col gap-1.5 ${focusedSaleId === sale.id ? 'ring-2 ring-gold/60 rounded-xl p-1' : ''}`} onClick={(e) => e.stopPropagation()}>
+                        <div className="pt-1 flex flex-col gap-1.5" onClick={(e) => e.stopPropagation()}>
                           {isEmittingThis ? (
                             <button
                               type="button"
@@ -1822,7 +1822,11 @@ export default function BillingPage() {
                                   disabled: !(Number(sale.total) > 0),
                                 },
                               ]}
-                              buttonClassName="!py-2 !px-3 !text-xs !font-bold !rounded-xl !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                              buttonClassName={`!py-2 !px-3 !text-xs !font-bold !rounded-xl !text-gold ${
+                                focusedSaleId === sale.id
+                                  ? '!border-gold !bg-gold/15'
+                                  : '!border-gold/30 !bg-gold/10 hover:!bg-gold/15'
+                              }`}
                             />
                           )}
                         </div>
@@ -2068,7 +2072,7 @@ export default function BillingPage() {
                               );
                             }
                             return (
-                              <div className={`inline-block w-48 text-left ${focusedSaleId === sale.id ? 'ring-2 ring-gold/60 rounded-lg' : ''}`}>
+                              <div className="inline-block w-48 text-left">
                                 <CustomSelect
                                   value=""
                                   placeholder="Emitir comprobante..."
@@ -2091,7 +2095,11 @@ export default function BillingPage() {
                                       disabled: !(Number(sale.total) > 0),
                                     },
                                   ]}
-                                  buttonClassName="!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !border-gold/30 !bg-gold/10 hover:!bg-gold/15 !text-gold"
+                                  buttonClassName={`!py-1.5 !px-3 !text-xs !font-bold !rounded-lg !text-gold ${
+                                    focusedSaleId === sale.id
+                                      ? '!border-gold !bg-gold/15'
+                                      : '!border-gold/30 !bg-gold/10 hover:!bg-gold/15'
+                                  }`}
                                 />
                               </div>
                             );

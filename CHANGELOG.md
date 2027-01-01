@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `style(billing): quitar doble contenedor en "Emitir comprobante..." al enfocar una venta` (16:11) — Selector limpio sin doble borde
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** eliminado el `ring-2` con `p-1` del contenedor externo de `Emitir comprobante...` cuando la venta viene enfocada desde Pedidos (`focusedSaleId`), aplicando el resalte directamente sobre el borde/fondo del propio `CustomSelect`.
+- **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `style(billing): ocultar tarjetas KPI en mobile para ir directo al Historial de ventas` (16:05) — Vista mobile de Facturación ARCA más limpia
 - **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** ocultadas en mobile (`hidden md:grid md:grid-cols-3`) las 3 tarjetas KPI (`Facturadas`, `Sin facturar`, `Total página`), dejándolas visibles solo en escritorio.
 - **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
