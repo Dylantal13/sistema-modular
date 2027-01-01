@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `fix(landing,inventory): quitar query string en next/image (error build Next 16) y agregar MarqueeText a títulos de productos en Inventario` (16:56) — Fix deploy Next 16 y títulos largos legibles
+- **Landing (`apps/web/src/components/landing/ScreenshotsShowcase.tsx`):** eliminado `?v=2` de las rutas `src` de `next/image` (Next.js 16 rechaza query strings locales no declarados en `images.localPatterns` durante el prerender de `/`).
+- **Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`):** aplicado `MarqueeText` al título de cada producto (tanto en tarjetas mobile como en tabla desktop) para que textos largos se desplacen suavemente en lugar de cortarse.
+- **Archivos:** `apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(landing,theme): paleta Índigo oficial unificada al iniciar sesión, visor de capturas adaptado a Modo Claro/Oscuro y 7 capturas nuevas del software` (16:45) — Landing y panel 100% unificados
 - **Paleta oficial unificada (`apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/offline/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/components/landing/RoiCalculator.tsx`):**
   - Eliminado el override heredado de `tenant.themeAccentColor` en `DashboardShell` y el import sobrante de `ThemeColorsCard` en Configuración para que todos los comercios usen la paleta oficial de Prisma POS (Índigo `#4F46E5` en Claro e Índigo Eléctrico `#6366F1` en Oscuro).

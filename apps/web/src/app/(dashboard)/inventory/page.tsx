@@ -12,7 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { resolveDomainLabels } from '@/lib/business-profiles';
 import { useUndoRedo } from '@/context/UndoRedoContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
-import { MarqueeInput } from '@/components/ui/MarqueeText';
+import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import MediaThumbnail from '@/components/ui/MediaThumbnail';
 import { compressImageFile } from '@/lib/image-compress';
 
@@ -2116,7 +2116,10 @@ tr:nth-child(even) td{background:#fafafa}
                       )}
 
                       <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-bold text-ivory leading-tight truncate">{p.name}</p>
+                        <MarqueeText
+                          text={p.name}
+                          className="block text-[13px] font-bold text-ivory leading-tight"
+                        />
                         <p className="text-[11px] text-ivory/45 truncate mt-0.5">
                           {[p.sku, p.category?.name, p.isInternalSupply ? 'Insumo' : null].filter(Boolean).join(' · ') || 'Sin categoría'}
                         </p>
@@ -2321,7 +2324,10 @@ tr:nth-child(even) td{background:#fafafa}
                         />
                       )}
                       <div className="min-w-0">
-                        <span className="font-semibold text-ivory leading-snug block">{p.name}</span>
+                        <MarqueeText
+                          text={p.name}
+                          className="block font-semibold text-ivory leading-snug max-w-[260px]"
+                        />
                         {p.storageLocation && (
                           <span className="mt-1 mr-1 inline-flex items-center px-1.5 py-0.5 rounded-md bg-gold/10 border border-gold/25 text-[10px] font-semibold text-gold">
                             {p.storageLocation}
