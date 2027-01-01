@@ -4,11 +4,12 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
   Loader2, History, AlertTriangle, Save, CheckSquare, Square, Lock, UserCheck,
-  Upload, FileText, Trash2, Archive,
+  Upload, FileText, Trash2, Archive, XCircle, DollarSign,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { CustomSelect } from '@/components/ui/CustomSelect';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRealtime } from '@/context/RealtimeContext';
 import { DecimalInput } from '@/components/ui/DecimalInput';
 
@@ -237,6 +238,8 @@ export default function RouteLogisticsModal({
   const [loadingBatches, setLoadingBatches] = useState(true);
   const [generatingRouteId, setGeneratingRouteId] = useState<string | null>(null);
   const [closingBatch, setClosingBatch] = useState(false);
+  const [cancellingBatch, setCancellingBatch] = useState(false);
+  const [openReportOrderId, setOpenReportOrderId] = useState<string | null>(null);
   const [uploadingSheet, setUploadingSheet] = useState(false);
   const [viewingSheet, setViewingSheet] = useState<{ url: string; name: string; mime: string; uploadedBy?: string | null; uploadedAt?: string | null } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -573,6 +576,34 @@ export default function RouteLogisticsModal({
       toast.error(err?.response?.data?.error ?? 'No se pudo cerrar la hoja');
     } finally {
       setClosingBatch(false);
+    }
+  };
+
+  const handleCancelBatch = async () => {
+    if (!isAdmin || !selectedBatch) return;
+    const ok1 = await confirmDialog({
+      title: `Cancelar Hoja #${selectedBatch.batchNumber}`,
+      message: `¿Querés cancelar la Hoja #${selectedBatch.batchNumber} (${selectedBatch.routeName})? Esto eliminará los ${selectedBatch.orderCount} pedido(s) incluidos y borrará la hoja completa del historial.`,
+      confirmLabel: 'Continuar',
+    });
+    if (!ok1) return;
+    const ok2 = await confirmDialog({
+      title: 'Confirmación final (irreversible)',
+      message: `Última confirmación: se eliminarán definitivamente la Hoja #${selectedBatch.batchNumber} y sus pedidos (el stock descontado se repone automáticamente). ¿Confirmás cancelar?`,
+      confirmLabel: 'Sí, cancelar y borrar todo',
+    });
+    if (!ok2) return;
+    setCancellingBatch(true);
+    try {
+      await api.delete(`/routes/deposit-batches/${selectedBatch.id}/cancel`);
+      toast.success(`Hoja #${selectedBatch.batchNumber} y sus pedidos cancelados y eliminados`);
+      setSelectedBatchId('');
+      await loadBatches();
+      onUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? 'No se pudo cancelar la hoja');
+    } finally {
+      setCancellingBatch(false);
     }
   };
 
@@ -1923,6 +1954,18 @@ export default function RouteLogisticsModal({
                           <span>Cerrar hoja</span>
                         </button>
                       )}
+                      {isAdmin && selectedBatch && (
+                        <button
+                          type="button"
+                          disabled={cancellingBatch}
+                          onClick={() => void handleCancelBatch()}
+                          className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/30 text-[11px] font-bold text-red-400 transition-colors disabled:opacity-50"
+                          title="Cancela y elimina esta hoja junto con sus pedidos (requiere doble confirmación)"
+                        >
+                          {cancellingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5 shrink-0" />}
+                          <span>Cancelar hoja</span>
+                        </button>
+                      )}
                     </div>
 
                     {hasSheet && selectedBatch && (
@@ -2073,20 +2116,65 @@ export default function RouteLogisticsModal({
                         })}
                       </div>
 
-                      {/* Informe de cobranza del repartidor compacto (no definitivo — el Admin confirma en Pedidos) */}
-                      {selectedBatch && (
-                        <div className="px-3 py-2 bg-white/[0.02] border-t border-ivory/10 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <p className="text-[10px] font-bold uppercase tracking-wide text-ivory/60">
-                              Cobranza (informe para Admin · opcional)
-                            </p>
-                            {order.driverCollectionReport && (
-                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
-                                {order.driverCollectionReport.reportedByName || 'Repartidor'}
-                                {order.driverCollectionReport.reportedAt ? ` · ${fmtShortTime(order.driverCollectionReport.reportedAt)}` : ''}
-                              </span>
-                            )}
-                          </div>
+                      {/* Pie compacto: Informar cobro (plegable) + Historial + Etiqueta */}
+                      <div className="px-3 py-1.5 bg-navy-light/30 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center flex-wrap gap-2">
+                          {selectedBatch && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenReportOrderId((prev) => (prev === order.id ? null : order.id))}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold transition-colors ${
+                                order.driverCollectionReport
+                                  ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+                                  : openReportOrderId === order.id
+                                    ? 'bg-gold text-navy border-gold'
+                                    : 'bg-gold/15 hover:bg-gold/25 border-gold/35 text-gold'
+                              }`}
+                            >
+                              <DollarSign className="w-3 h-3 shrink-0" />
+                              {order.driverCollectionReport ? (
+                                <span>
+                                  Informado:{' '}
+                                  {order.driverCollectionReport.mode === 'FULL'
+                                    ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transf.' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
+                                    : order.driverCollectionReport.mode === 'PARTIAL'
+                                      ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
+                                      : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
+                                        ? 'Cta. Cte.'
+                                        : 'Sin cobrar'}
+                                </span>
+                              ) : (
+                                <span>{openReportOrderId === order.id ? 'Ocultar cobro' : 'Informar cobro'}</span>
+                              )}
+                            </button>
+                          )}
+                          {order.auditHistory.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-ivory/55 hover:text-ivory"
+                            >
+                              <History className="w-3 h-3" />
+                              Historial ({order.auditHistory.length})
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handlePrintSingleBoxLabel(order)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 border border-ivory/15 text-[10px] font-semibold text-ivory/80 hover:text-ivory"
+                          title="Imprimir etiqueta de bandeja/caja"
+                        >
+                          <Tag className="w-3 h-3 shrink-0" /> Etiqueta
+                        </button>
+                      </div>
+
+                      {/* Formulario plegable de cobranza del repartidor (solo se abre al tocar "Informar cobro") */}
+                      {selectedBatch && openReportOrderId === order.id && (
+                        <div className="px-3 py-2.5 bg-white/[0.02] border-t border-ivory/10 space-y-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-ivory/60">
+                            Informe de cobranza para el Admin (opcional)
+                          </p>
                           {(() => {
                             const draft = driverDrafts[order.id] ?? {
                               mode: 'FULL' as const,
@@ -2164,7 +2252,10 @@ export default function RouteLogisticsModal({
                                   <button
                                     type="button"
                                     disabled={savingDriverOrderId === order.id}
-                                    onClick={() => void handleSaveDriverReport(order)}
+                                    onClick={async () => {
+                                      await handleSaveDriverReport(order);
+                                      setOpenReportOrderId(null);
+                                    }}
                                     className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md bg-gold hover:bg-gold-light text-navy text-[11px] font-extrabold disabled:opacity-50 shrink-0"
                                   >
                                     {savingDriverOrderId === order.id ? (
@@ -2180,30 +2271,6 @@ export default function RouteLogisticsModal({
                           })()}
                         </div>
                       )}
-
-                      {/* Pie compacto: Historial + Etiqueta */}
-                      <div className="px-3 py-1.5 bg-navy-light/30 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          {order.auditHistory.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-ivory/60 hover:text-ivory"
-                            >
-                              <History className="w-3.5 h-3.5" />
-                              Historial trazable ({order.auditHistory.length})
-                            </button>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handlePrintSingleBoxLabel(order)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-ivory"
-                          title="Imprimir etiqueta de bandeja/caja"
-                        >
-                          <Tag className="w-3.5 h-3.5 shrink-0" /> Etiqueta
-                        </button>
-                      </div>
 
                       {order.auditHistory.length > 0 && expandedHistoryId === order.id && (
                         <div className="px-4 pb-3 pt-1 space-y-1 bg-navy/25 border-t border-ivory/10">

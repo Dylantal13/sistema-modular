@@ -5,6 +5,7 @@ import { authenticate } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 import { realtimeBus } from '../lib/realtime';
+import { restoreProductStockTx } from '../lib/menu-stock';
 
 const router = Router();
 router.use(authenticate, tenantGuard);
@@ -380,6 +381,67 @@ router.post('/deposit-batches/:batchId/close', async (req: Request, res: Respons
   } catch (err) {
     console.error('[POST /api/routes/deposit-batches/:batchId/close]', err);
     res.status(500).json({ error: 'No se pudo cerrar la hoja' });
+  }
+});
+
+// DELETE /api/routes/deposit-batches/:batchId/cancel — Admin cancela y elimina la hoja completa + sus pedidos del historial (reponiendo stock)
+router.delete('/deposit-batches/:batchId/cancel', async (req: Request, res: Response) => {
+  try {
+    const { tenantId, userId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo el administrador puede cancelar hojas de ruta.' });
+      return;
+    }
+    const batch = await prisma.depositBatch.findFirst({
+      where: { id: req.params.batchId, tenantId },
+      include: {
+        orders: {
+          select: { id: true, status: true, saleId: true, stockDeducted: true, items: true },
+        },
+      },
+    });
+    if (!batch) { res.status(404).json({ error: 'Hoja de depósito no encontrada.' }); return; }
+
+    const orderIds = batch.orders.map((o) => o.id);
+    await prisma.$transaction(async (tx) => {
+      // Reponer stock de los pedidos no cobrados que ya habían descontado stock
+      for (const o of batch.orders) {
+        if (o.stockDeducted && !o.saleId && o.status !== 'CANCELLED') {
+          const rawItems = Array.isArray(o.items)
+            ? (o.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null }>)
+            : [];
+          const toRestore = rawItems
+            .filter((it) => typeof it.productId === 'string' && it.productId.length > 0)
+            .map((it) => ({
+              productId: String(it.productId),
+              quantity: Number(it.stockDeductionQty ?? it.pieceCount ?? it.quantity ?? 0),
+            }))
+            .filter((it) => it.quantity > 0);
+          if (toRestore.length > 0) {
+            await restoreProductStockTx(tx, tenantId, toRestore);
+          }
+        }
+      }
+
+      if (orderIds.length > 0) {
+        await tx.deliveryRouteStop.deleteMany({
+          where: { tenantId, orderId: { in: orderIds } },
+        });
+        await tx.menuOrder.deleteMany({
+          where: { tenantId, id: { in: orderIds } },
+        });
+      }
+
+      await tx.depositBatch.delete({
+        where: { id: batch.id },
+      });
+    });
+
+    realtimeBus.publish(tenantId, 'kds:updated', { entityId: batch.routeId, actorId: userId });
+    res.json({ ok: true, deletedOrders: orderIds.length });
+  } catch (err) {
+    console.error('[DELETE /api/routes/deposit-batches/:batchId/cancel]', err);
+    res.status(500).json({ error: 'No se pudo cancelar la hoja de ruta' });
   }
 });
 

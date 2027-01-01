@@ -1811,7 +1811,7 @@ export default function MonitorPedidosPage() {
                   <div
                     id={`order-card-${order.id}`}
                     key={order.id}
-                    className={`rounded-2xl bg-navy-light border p-4 transition-colors ${
+                    className={`rounded-2xl bg-navy-light border p-3 transition-colors ${
                       focusedOrderId === order.id
                         ? 'border-gold ring-2 ring-gold/50 bg-gold/10'
                         : isSelected
@@ -1819,9 +1819,9 @@ export default function MonitorPedidosPage() {
                           : 'border-ivory/12 hover:border-gold/35'
                     }`}
                   >
-                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                      {/* Izquierda: Identidad limpia (sin sobrecarga de badges) */}
-                      <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                      {/* Izquierda: Identidad limpia y compacta */}
+                      <div className="flex-1 min-w-0 space-y-1.5">
                         {/* Fila 1: Checkbox + #Pedido + Cliente + Tiempo */}
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
@@ -2071,30 +2071,30 @@ export default function MonitorPedidosPage() {
                           return unweighed ? acc : acc + Number(it.subtotal || 0);
                         }, 0);
                         return (
-                      <div className="flex flex-col gap-2.5 pt-2.5 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[220px] flex-shrink-0">
-                        <div className="flex items-center justify-between lg:justify-end gap-3">
-                          <div className="text-left lg:text-right">
-                            <p className="text-[10px] uppercase tracking-wider text-ivory/45 font-semibold">
-                              {hasUnweighedPieces ? 'Total estimado' : 'Total'}
+                      <div className="flex flex-col gap-1.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-ivory/10 lg:min-w-[220px] flex-shrink-0">
+                        <div className="flex items-center justify-between lg:justify-end gap-2">
+                          <div className="text-left lg:text-right shrink-0">
+                            <p className="text-[9px] uppercase tracking-wider text-ivory/45 font-semibold leading-none">
+                              {hasUnweighedPieces ? 'Estimado' : 'Total'}
                             </p>
                             {hasUnweighedPieces ? (
                               nonWeighTotal > 0 ? (
-                                <p className="text-sm font-extrabold text-amber-400 tabular-nums leading-tight">
-                                  {fmtARS(nonWeighTotal)} <span className="text-[11px] font-bold">+ pesables</span>
+                                <p className="text-xs font-extrabold text-amber-400 tabular-nums leading-tight mt-0.5">
+                                  {fmtARS(nonWeighTotal)} <span className="text-[10px] font-bold">+ pesables</span>
                                 </p>
                               ) : (
-                                <p className="text-xs font-extrabold text-amber-400 leading-tight">
+                                <p className="text-[11px] font-extrabold text-amber-400 leading-tight mt-0.5">
                                   A definir al pesar
                                 </p>
                               )
                             ) : (
-                              <p className="text-lg font-extrabold text-gold tabular-nums leading-tight">
+                              <p className="text-base font-extrabold text-gold tabular-nums leading-tight mt-0.5">
                                 {fmtARS(order.total)}
                               </p>
                             )}
                           </div>
 
-                          <div className="flex items-center flex-wrap gap-1.5">
+                          <div className="flex items-center gap-1 shrink-0">
                             {isAdminUser && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (() => {
                               const routeSheetIssued = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
                               const canDeliver = !order.routeId || routeSheetIssued;
@@ -2108,9 +2108,9 @@ export default function MonitorPedidosPage() {
                                       ? 'Marcar como Entregado (pasará a Finalizados cuando también esté cobrado)'
                                       : 'Se habilita una vez emitida la Hoja de Ruta que incluye este pedido'
                                   }
-                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400 text-[11px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
                                   <span>Entregado</span>
                                 </button>
                               );
@@ -2126,9 +2126,9 @@ export default function MonitorPedidosPage() {
                                     ? 'Falta cargar el peso real de las piezas en Depósito antes de cobrar'
                                     : 'Registrar pago completo, pago parcial o enviar a Cuenta Corriente'
                                 }
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-[11px] font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                               >
-                                <DollarSign className="w-3.5 h-3.5 shrink-0" />
+                                <DollarSign className="w-3 h-3 shrink-0" />
                                 <span>Cobrar</span>
                               </button>
                             )}
@@ -2137,19 +2137,19 @@ export default function MonitorPedidosPage() {
                               <Link
                                 href={`/billing?saleId=${encodeURIComponent(order.saleId)}`}
                                 title="Ir a Facturación ARCA para emitir o ver el comprobante de este pedido"
-                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-[11px] font-bold text-gold transition-colors whitespace-nowrap"
                               >
-                                <FileText className="w-3.5 h-3.5 shrink-0" />
-                                <span>Facturar ARCA</span>
+                                <FileText className="w-3 h-3 shrink-0" />
+                                <span>ARCA</span>
                               </Link>
                             )}
 
                             <button
                               type="button"
                               onClick={(e) => openOrderActionMenu(order, e)}
-                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-semibold text-ivory/80 hover:text-gold transition-colors"
+                              className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory/80 hover:text-gold transition-colors whitespace-nowrap"
                             >
-                              <span>Acciones</span>
+                              <span className="hidden sm:inline">Acciones</span>
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
                           </div>

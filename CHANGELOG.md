@@ -45,6 +45,14 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `feat(deposito,pedidos): Hoja de Ruta limpia con cobranza plegable, botón "Cancelar hoja" (doble confirmación + reposición de stock) y tarjetas de Pedidos más compactas` (15:12) — Lectura rápida y cancelación completa de hojas
+- **API (`apps/api/src/routes/routes.routes.ts`):** nuevo endpoint `DELETE /api/routes/deposit-batches/:batchId/cancel` (solo Admin) que repone el stock de los pedidos no cobrados de la hoja, elimina las paradas vinculadas, los pedidos y el `DepositBatch` del historial.
+- **Hoja de Ruta (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Plegado por defecto el formulario de cobranza del repartidor detrás del botón compacto **`Informar cobro`** (o badge `Informado: ...` cuando ya fue cargado) para que la hoja se lea de un vistazo.
+  - Agregado el botón **`Cancelar hoja`** (solo Admin, con doble confirmación secuencial).
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):** compactadas las tarjetas (`p-3`, `space-y-1.5`, total + botones `Entregado`, `Cobrar` y menú en una sola fila sin saltos de línea en mobile).
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito,pedidos): formato compacto estilo hoja A4 en Verificación y Hoja de Ruta, botones centrados y tarjetas de Pedidos más limpias` (03:52) — Unificación visual A4 y tarjetas livianas
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
   - Unificadas **Verificación** y **Hoja de Ruta** en el mismo formato compacto estilo **hoja A4 completable** que Pesables y No Pesables (letra chica, renglones finos con líneas divisorias y encabezado limpio).
