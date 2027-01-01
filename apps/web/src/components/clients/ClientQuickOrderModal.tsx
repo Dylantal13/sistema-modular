@@ -134,11 +134,9 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
     }
   }, [assignedClientRoute]);
 
-  // Auto-aplicar la lista de precios habitual del cliente seleccionado
+  // Auto-aplicar la lista de precios habitual del cliente seleccionado (o Costo por defecto si no tiene lista asignada)
   useEffect(() => {
-    if (activeClient?.defaultPriceListId) {
-      setPriceListId(activeClient.defaultPriceListId);
-    }
+    setPriceListId(activeClient?.defaultPriceListId ?? '');
   }, [activeClient?.id, activeClient?.defaultPriceListId]);
 
   useEffect(() => {
@@ -255,12 +253,13 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
   };
 
   const resolvePrice = (p: LiteProduct, plId: string): number => {
+    const costPrice = Number(p.costPrice) || 0;
     const basePrice = Number(p.price) || 0;
-    if (!plId) return basePrice;
+    if (!plId) return costPrice;
     const pl = priceLists.find((l) => l.id === plId);
-    if (!pl) return basePrice;
+    if (!pl) return costPrice;
     const entry = p.priceEntries?.find((e) => e.priceListId === plId);
-    const baseForPct = !(p as { sellByPieceVariableWeight?: boolean }).sellByPieceVariableWeight && pl.baseSource === 'COST' && Number(p.costPrice) > 0 ? Number(p.costPrice) : basePrice;
+    const baseForPct = pl.baseSource === 'COST' && costPrice > 0 ? costPrice : basePrice;
     if (entry && entry.marginPct !== null && entry.marginPct !== undefined && String(entry.marginPct) !== '') {
       return Math.round(baseForPct * (1 + Number(entry.marginPct) / 100));
     }
@@ -551,7 +550,7 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                       value={priceListId}
                       onChange={setPriceListId}
                       options={[
-                        { value: '', label: 'Precio base' },
+                        { value: '', label: 'Costo' },
                         ...priceLists.map((pl) => ({ value: pl.id, label: pl.name })),
                       ]}
                       buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"

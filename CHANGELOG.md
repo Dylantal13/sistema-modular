@@ -45,6 +45,13 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `feat(pedidos/rutas): opción Costo por defecto en selector de precios de Nuevo Pedido` (17:51) — Consistencia con Costo/kg directo en Piezas y clientes sin lista asignada
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):**
+  - Reemplazada la primera opción `Precio base` del desplegable de listas de precios por **`Costo`** (usando `costPrice`, sea por unidad o por kg), seguida por todas las listas de precios cargadas.
+  - Cuando el cliente seleccionado no tiene `defaultPriceListId`, selecciona **`Costo`** automáticamente por defecto.
+  - Unificado el cálculo de listas con base en Costo (`baseSource === 'COST'`) para que también tomen el nuevo `costPrice` (`/kg`) en productos vendidos por Pieza.
+- **Archivos:** `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(inventario,compras,deposito): Costo/kg directo en Piezas, peso comprado opcional con total auto/manual en Compras y doble verificación de peso en Hoja de Pesables` (17:22) — Control real de peso y costos para distribuidoras
 - **Base de Datos (`packages/database/prisma/schema.prisma`, migración `20270101172000_purchase_item_weight_and_product_weight`):**
   - Agregados `PurchaseItem.weightKg` (peso total comprado en kg, opcional) y `Product.stockWeightKg` (seguimiento de kg comprados vs. kg pesados/despachados en cámara).
