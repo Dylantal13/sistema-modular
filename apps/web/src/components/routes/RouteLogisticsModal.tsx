@@ -1090,7 +1090,7 @@ export default function RouteLogisticsModal({
                               >
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <span className={`font-extrabold tabular-nums shrink-0 ${isCancelled ? 'text-red-400 line-through' : 'text-gold'}`}>
-                                    #{String(os.orderNumber).padStart(3, '0')}
+                                    Pedido N° {String(os.orderNumber).padStart(3, '0')}
                                   </span>
                                   <span className={`truncate font-semibold ${isCancelled ? 'text-ivory/45 line-through' : 'text-ivory'}`}>
                                     {os.customerName}
@@ -1637,8 +1637,8 @@ export default function RouteLogisticsModal({
                         }));
                     return (
                       <div key={order.id} className={orderChecked ? 'bg-emerald-500/[0.06]' : ''}>
-                        {/* Banda compacta de pedido */}
-                        <div className="px-3 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center justify-between gap-2">
+                        {/* Banda destacada de pedido */}
+                        <div className="px-3 py-2.5 bg-white/[0.04] border-b border-ivory/10 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <button
                               type="button"
@@ -1654,22 +1654,22 @@ export default function RouteLogisticsModal({
                               )}
                             </button>
                             <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] font-extrabold text-gold tabular-nums">
-                                #{String(order.orderNumber).padStart(3, '0')}
+                              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[11px] font-extrabold text-gold tabular-nums shrink-0">
+                                Pedido N° {String(order.orderNumber).padStart(3, '0')}
                               </span>
-                              <span className="text-xs font-bold text-ivory truncate">{order.customerName || 'Cliente'}</span>
+                              <span className="text-sm font-extrabold text-ivory truncate">{order.customerName || 'Cliente'}</span>
                               {orderChecked && (
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
                                   Verificado
                                 </span>
                               )}
                             </div>
                           </div>
-                          <span className="text-xs font-extrabold text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</span>
+                          <span className="text-sm font-black text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</span>
                         </div>
 
-                        {/* Renglones compactos estilo A4 */}
-                        <div className="divide-y divide-ivory/10">
+                        {/* Productos tabeados (indentados) respecto del pedido */}
+                        <div className="ml-5 sm:ml-7 border-l-2 border-gold/30 divide-y divide-ivory/10">
                           {order.items.map((it) => {
                             const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
                             const itemDone = isConfirmedDb || (!needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]));
@@ -1681,7 +1681,7 @@ export default function RouteLogisticsModal({
                                 disabled={needsWeigh || isConfirmedDb}
                                 onClick={() => toggleItemChecked(order, it)}
                                 title={needsWeigh ? 'Primero cargá el peso real en Pesables' : undefined}
-                                className={`w-full text-left flex items-center justify-between gap-2 px-3 py-1.5 transition-colors ${
+                                className={`w-full text-left flex items-center justify-between gap-2 pl-3 pr-3 py-2 transition-colors ${
                                   needsWeigh
                                     ? 'text-ivory/45 cursor-not-allowed opacity-75'
                                     : itemDone
@@ -1695,29 +1695,29 @@ export default function RouteLogisticsModal({
                                   ) : (
                                     <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0 mt-0.5" />
                                   )}
-                                  <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
-                                    <span className="font-semibold break-words">{it.name}</span>
-                                    <span className="ml-1.5 text-[10px] text-ivory/65 tabular-nums">
+                                  <span className="min-w-0 text-xs sm:text-[13px] leading-snug">
+                                    <span className="font-bold break-words">{it.name}</span>
+                                    <span className="ml-1.5 text-[11px] text-ivory/65 tabular-nums">
                                       {it.isWeighable
                                         ? `Solic.: ${it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}`
                                         : `${it.quantity} ${it.unit}`}
                                     </span>
                                     {it.isWeighable ? (
                                       it.actualWeight != null && it.actualWeight > 0 ? (
-                                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold tabular-nums">
+                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold tabular-nums">
                                           Pesado: {it.actualWeight} {it.unit}
                                         </span>
                                       ) : (
-                                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
+                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
                                           Sin pesar
                                         </span>
                                       )
                                     ) : it.prepared ? (
-                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold">
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold">
                                         OK
                                       </span>
                                     ) : (
-                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
                                         Pendiente
                                       </span>
                                     )}
@@ -1735,7 +1735,7 @@ export default function RouteLogisticsModal({
                                     )}
                                   </span>
                                 </span>
-                                <span className="text-[11px] sm:text-xs tabular-nums font-bold text-ivory shrink-0">
+                                <span className="text-xs sm:text-[13px] tabular-nums font-bold text-ivory shrink-0">
                                   {fmtARS(it.subtotal)}
                                 </span>
                               </button>
@@ -1831,7 +1831,7 @@ export default function RouteLogisticsModal({
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center flex-wrap gap-2">
                               <span className="text-xs font-extrabold text-red-400 line-through">
-                                #{String(order.orderNumber).padStart(3, '0')}
+                                Pedido N° {String(order.orderNumber).padStart(3, '0')}
                               </span>
                               <span className="text-sm font-bold text-ivory truncate">
                                 {order.customerName || 'Cliente'}
@@ -1886,7 +1886,7 @@ export default function RouteLogisticsModal({
                         >
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center flex-wrap gap-2">
-                              <span className="text-xs font-extrabold text-gold">#{String(order.orderNumber).padStart(3, '0')}</span>
+                              <span className="text-xs font-extrabold text-gold">Pedido N° {String(order.orderNumber).padStart(3, '0')}</span>
                               <span className="text-sm font-bold text-ivory truncate">{order.customerName || 'Cliente'}</span>
                               <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
                                 Cerrado
@@ -2206,8 +2206,8 @@ export default function RouteLogisticsModal({
                   const orderChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
                   return (
                     <div key={order.id} className={orderChecked ? 'bg-emerald-500/[0.06]' : ''}>
-                      {/* Banda compacta del pedido */}
-                      <div className="px-3 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-start justify-between gap-2">
+                      {/* Banda destacada del pedido (nivel principal) */}
+                      <div className="px-3 py-2.5 bg-white/[0.04] border-b border-ivory/10 flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2 min-w-0">
                           <button
                             type="button"
@@ -2221,28 +2221,28 @@ export default function RouteLogisticsModal({
                               <Square className="w-4 h-4 text-ivory/45" />
                             )}
                           </button>
-                          <div className="min-w-0">
+                          <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] font-extrabold text-gold tabular-nums">
-                                #{String(order.orderNumber).padStart(3, '0')}
+                              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[11px] font-extrabold text-gold tabular-nums shrink-0">
+                                Pedido N° {String(order.orderNumber).padStart(3, '0')}
                               </span>
-                              <span className="text-xs sm:text-sm font-extrabold text-ivory break-words">
+                              <span className="text-sm sm:text-base font-extrabold text-ivory break-words">
                                 {order.customerName || 'Cliente'}
                               </span>
                               {orderChecked && (
-                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
                                   OK
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] text-ivory/55 break-words">
+                            <p className="text-[11px] text-ivory/60 break-words">
                               {order.deliveryAddress || 'Sin dirección'}
                             </p>
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
-                          <p className="text-xs sm:text-sm font-extrabold text-ivory tabular-nums leading-tight">
+                          <p className="text-sm sm:text-base font-black text-ivory tabular-nums leading-tight">
                             {fmtARS(order.total)}
                           </p>
                         </div>
@@ -2256,8 +2256,8 @@ export default function RouteLogisticsModal({
                         </div>
                       )}
 
-                      {/* Ítems compactos estilo renglón A4 */}
-                      <div className="divide-y divide-ivory/10">
+                      {/* Productos tabeados (indentados con línea guía respecto del pedido) */}
+                      <div className="ml-5 sm:ml-7 border-l-2 border-gold/30 divide-y divide-ivory/10">
                         {order.items.map((it) => {
                           const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
                           const itemDone = !needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]);
@@ -2268,7 +2268,7 @@ export default function RouteLogisticsModal({
                               disabled={needsWeigh}
                               onClick={() => toggleItemChecked(order, it)}
                               title={needsWeigh ? 'Primero cargá el peso real en Hoja de Pesables' : undefined}
-                              className={`w-full text-left flex items-center justify-between gap-2 px-3 py-1.5 transition-colors ${
+                              className={`w-full text-left flex items-center justify-between gap-2 pl-3 pr-3 py-2 transition-colors ${
                                 needsWeigh
                                   ? 'text-ivory/45 cursor-not-allowed opacity-75'
                                   : itemDone
@@ -2276,42 +2276,42 @@ export default function RouteLogisticsModal({
                                     : 'hover:bg-white/[0.03] text-ivory'
                               }`}
                             >
-                              <span className="inline-flex items-center gap-2 min-w-0">
+                              <span className="inline-flex items-start gap-2 min-w-0">
                                 {itemDone ? (
-                                  <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                  <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                                 ) : (
-                                  <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0" />
+                                  <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0 mt-0.5" />
                                 )}
-                                <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
-                                  <span className="font-semibold break-words">
+                                <span className="min-w-0 text-xs sm:text-[13px] leading-snug">
+                                  <span className="font-bold break-words">
                                     {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
                                   </span>
                                   {it.isWeighable && (
                                     it.actualWeight != null ? (
-                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular-nums">
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular-nums">
                                         {it.actualWeight} {it.unit}
                                       </span>
                                     ) : (
-                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400">
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400">
                                         Sin pesar
                                       </span>
                                     )
                                   )}
                                   {isAdmin && it.isWeighable && it.weighedByName && (
-                                    <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                    <span className="block sm:inline sm:ml-1.5 mt-0.5 sm:mt-0 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
                                       <UserCheck className="w-2.5 h-2.5 shrink-0" />
                                       {it.weighedByName}
                                     </span>
                                   )}
                                   {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
-                                    <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                    <span className="block sm:inline sm:ml-1.5 mt-0.5 sm:mt-0 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
                                       <UserCheck className="w-2.5 h-2.5 shrink-0" />
                                       {it.preparedByName}
                                     </span>
                                   )}
                                 </span>
                               </span>
-                              <span className="text-[11px] sm:text-xs tabular-nums font-bold text-ivory shrink-0">
+                              <span className="text-xs sm:text-[13px] tabular-nums font-bold text-ivory shrink-0">
                                 {fmtARS(it.subtotal)}
                               </span>
                             </button>

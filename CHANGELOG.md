@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `style(deposito): jerarquía visual con "Pedido N°" y productos tabeados con línea guía en Hoja de Ruta y Verificación` (15:40) — Lectura clara en mobile
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Reemplazado `#001` por badge destacado **`Pedido N° 001`** (evita confusiones con `Hoja #N`), con cliente y total de mayor peso visual.
+  - Indentados ("tabeados") los productos respecto del encabezado del pedido con línea guía vertical (`ml-5 sm:ml-7 border-l-2 border-gold/30`) y tipografía más legible en **Hoja de Ruta** y **Verificación**.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(deposito,pedidos,rutas): popover hover/tap de pedidos en Hoja #N, soft-cancel en Historial (sin repetir números), acceso directo desde Pedidos y botón Depósito unificado` (15:35) — Trazabilidad completa sin repetir números y apertura instantánea
 - **API (`apps/api/src/routes/routes.routes.ts`):**
   - `GET /api/routes/deposit-batches`: incluye `orderSummaries` (`#Pedido`, cliente y estado) por hoja, soporta hojas `CANCELLED` en el historial de Admin y detecta hojas cuyos pedidos fueron todos cancelados individualmente.
