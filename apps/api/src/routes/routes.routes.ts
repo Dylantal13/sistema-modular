@@ -233,7 +233,9 @@ router.get('/deposit-batches', async (req: Request, res: Response) => {
       prisma.depositBatch.findMany({
         where: {
           tenantId,
-          status: isAdmin ? { in: ['OPEN', 'DISPATCHED', 'CLOSED'] } : { in: ['OPEN', 'DISPATCHED'] },
+          status: isAdmin
+            ? { in: ['OPEN', 'DISPATCHED', 'CLOSED', 'CANCELLED'] }
+            : { in: ['OPEN', 'DISPATCHED'] },
         },
         include: {
           route: {
@@ -248,14 +250,15 @@ router.get('/deposit-batches', async (req: Request, res: Response) => {
             },
           },
           orders: {
-            where: { status: { not: 'CANCELLED' } },
             select: {
               id: true,
               orderNumber: true,
+              customerName: true,
               status: true,
               saleId: true,
               driverCollectionReport: true,
             },
+            orderBy: { orderNumber: 'asc' },
           },
         },
         orderBy: [{ batchNumber: 'desc' }],
@@ -305,12 +308,26 @@ router.get('/deposit-batches', async (req: Request, res: Response) => {
     }
 
     const formattedBatches = batches
-      .filter((b) => b.route && !b.route.deletedAt && b.orders.length > 0)
+      .filter((b) => {
+        if (!b.route || b.route.deletedAt) return false;
+        if (b.orders.length === 0) return false;
+        if (b.status === 'CLOSED' || b.status === 'CANCELLED') return isAdmin;
+        const hasActiveOrders = b.orders.some((o) => o.status !== 'CANCELLED');
+        return hasActiveOrders || isAdmin;
+      })
       .map((b) => {
         const myRoles = getRouteUserRoles(b.route, userId, role);
-        const reportedCount = b.orders.filter((o) => Boolean(o.driverCollectionReport)).length;
-        const deliveredCount = b.orders.filter((o) => o.status === 'DELIVERED').length;
-        const paidCount = b.orders.filter((o) => Boolean(o.saleId)).length;
+        const activeOrders = b.orders.filter((o) => o.status !== 'CANCELLED');
+        const cancelledCount = b.orders.length - activeOrders.length;
+        const effectiveStatus =
+          b.status === 'CANCELLED'
+            ? 'CANCELLED'
+            : (b.status === 'OPEN' || b.status === 'DISPATCHED') && activeOrders.length === 0
+              ? 'CANCELLED'
+              : (b.status as 'OPEN' | 'DISPATCHED' | 'CLOSED');
+        const reportedCount = activeOrders.filter((o) => Boolean(o.driverCollectionReport)).length;
+        const deliveredCount = activeOrders.filter((o) => o.status === 'DELIVERED').length;
+        const paidCount = activeOrders.filter((o) => Boolean(o.saleId)).length;
         return {
           id: b.id,
           batchNumber: b.batchNumber,
@@ -319,8 +336,15 @@ router.get('/deposit-batches', async (req: Request, res: Response) => {
           assignedUserId: b.route.assignedUserId,
           assignedName: b.route.assignedName,
           depositUserNames: Array.isArray(b.route.depositUserNames) ? b.route.depositUserNames : [],
-          status: b.status as 'OPEN' | 'DISPATCHED' | 'CLOSED',
-          orderCount: b.orders.length,
+          status: effectiveStatus as 'OPEN' | 'DISPATCHED' | 'CLOSED' | 'CANCELLED',
+          orderCount: effectiveStatus === 'CANCELLED' ? b.orders.length : activeOrders.length,
+          cancelledCount,
+          orderSummaries: b.orders.map((o) => ({
+            id: o.id,
+            orderNumber: o.orderNumber,
+            customerName: o.customerName || 'Cliente',
+            status: o.status,
+          })),
           reportedCount,
           deliveredCount,
           paidCount,
@@ -384,7 +408,7 @@ router.post('/deposit-batches/:batchId/close', async (req: Request, res: Respons
   }
 });
 
-// DELETE /api/routes/deposit-batches/:batchId/cancel — Admin cancela y elimina la hoja completa + sus pedidos del historial (reponiendo stock)
+// DELETE /api/routes/deposit-batches/:batchId/cancel — Admin cancela la hoja y sus pedidos (soft-cancel: preserva números y deja trazabilidad en Historial, reponiendo stock)
 router.delete('/deposit-batches/:batchId/cancel', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId, role } = req.user!;
@@ -396,17 +420,43 @@ router.delete('/deposit-batches/:batchId/cancel', async (req: Request, res: Resp
       where: { id: req.params.batchId, tenantId },
       include: {
         orders: {
-          select: { id: true, status: true, saleId: true, stockDeducted: true, items: true },
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            saleId: true,
+            stockDeducted: true,
+            items: true,
+            auditHistory: true,
+          },
         },
       },
     });
     if (!batch) { res.status(404).json({ error: 'Hoja de depósito no encontrada.' }); return; }
+    if (batch.status === 'CANCELLED') {
+      res.status(400).json({ error: 'Esta hoja ya se encuentra cancelada.' });
+      return;
+    }
 
+    const paidOrders = batch.orders.filter((o) => Boolean(o.saleId) && o.status !== 'CANCELLED');
+    if (paidOrders.length > 0) {
+      const nums = paidOrders.map((o) => `#${o.orderNumber}`).join(', ');
+      res.status(400).json({
+        error: `No podés cancelar esta hoja porque tiene pedidos ya cobrados (${nums}).`,
+      });
+      return;
+    }
+
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const actorName = actor?.name ?? 'Administrador';
+    const now = new Date();
+    const cancelReason = `Hoja #${batch.batchNumber} cancelada`;
     const orderIds = batch.orders.map((o) => o.id);
+
     await prisma.$transaction(async (tx) => {
-      // Reponer stock de los pedidos no cobrados que ya habían descontado stock
       for (const o of batch.orders) {
-        if (o.stockDeducted && !o.saleId && o.status !== 'CANCELLED') {
+        if (o.status === 'CANCELLED') continue;
+        if (o.stockDeducted && !o.saleId) {
           const rawItems = Array.isArray(o.items)
             ? (o.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null }>)
             : [];
@@ -421,24 +471,50 @@ router.delete('/deposit-batches/:batchId/cancel', async (req: Request, res: Resp
             await restoreProductStockTx(tx, tenantId, toRestore);
           }
         }
+        const prevHistory = Array.isArray(o.auditHistory)
+          ? (o.auditHistory as Array<Record<string, unknown>>)
+          : [];
+        const nextHistory = [
+          ...prevHistory,
+          {
+            at: now.toISOString(),
+            action: 'CANCELLED',
+            actor: actorName,
+            detail: cancelReason,
+          },
+        ];
+        await tx.menuOrder.update({
+          where: { id: o.id },
+          data: {
+            status: 'CANCELLED',
+            cancelledAt: now,
+            cancelledByName: actorName,
+            cancelReason,
+            stockDeducted: false,
+            auditHistory: nextHistory as any,
+          },
+        });
       }
 
       if (orderIds.length > 0) {
         await tx.deliveryRouteStop.deleteMany({
           where: { tenantId, orderId: { in: orderIds } },
         });
-        await tx.menuOrder.deleteMany({
-          where: { tenantId, id: { in: orderIds } },
-        });
       }
 
-      await tx.depositBatch.delete({
+      await tx.depositBatch.update({
         where: { id: batch.id },
+        data: {
+          status: 'CANCELLED',
+          closedAt: now,
+          closedByName: actorName,
+        },
       });
     });
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: batch.routeId, actorId: userId });
-    res.json({ ok: true, deletedOrders: orderIds.length });
+    realtimeBus.publish(tenantId, 'menu:updated', { entityId: batch.routeId, actorId: userId });
+    res.json({ ok: true, cancelledOrders: orderIds.length });
   } catch (err) {
     console.error('[DELETE /api/routes/deposit-batches/:batchId/cancel]', err);
     res.status(500).json({ error: 'No se pudo cancelar la hoja de ruta' });
@@ -1472,16 +1548,14 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
     }
 
     const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
-    const orders = await prisma.menuOrder.findMany({
+    const allBatchOrders = await prisma.menuOrder.findMany({
       where: activeBatch
         ? {
             tenantId,
             depositBatchId: activeBatch.id,
-            status: { not: 'CANCELLED' },
           }
         : {
             tenantId,
-            status: { not: 'CANCELLED' },
             ...(createdAtFilter.gte || createdAtFilter.lte ? { createdAt: createdAtFilter } : {}),
             OR: [
               { routeId: route.id },
@@ -1490,10 +1564,12 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
           },
       orderBy: { createdAt: 'asc' },
     });
+    const orders = allBatchOrders.filter((o) => o.status !== 'CANCELLED');
+    const cancelledRawOrders = allBatchOrders.filter((o) => o.status === 'CANCELLED');
 
     // Enriquecer productos con ubicación y configuración de peso
     const allProdIds = new Set<string>();
-    for (const o of orders) {
+    for (const o of allBatchOrders) {
       const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
       for (const it of items) {
         if (typeof it.productId === 'string') allProdIds.add(it.productId);
@@ -1714,6 +1790,67 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
       };
     });
 
+    const cancelledOrders = cancelledRawOrders.map((o) => {
+      const rawItems = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      const items = rawItems.map((it, idx) => {
+        const prod = typeof it.productId === 'string' ? prodMap.get(it.productId) : undefined;
+        const isWeighable = Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+        const isPieceVar = Boolean(it.sellByPieceVariableWeight || prod?.sellByPieceVariableWeight);
+        const loc = (it.storageLocation || prod?.storageLocation || 'General') as string;
+        const qty = Number(it.quantity ?? 0);
+        const actWeight = it.actualWeight != null ? Number(it.actualWeight) : null;
+        return {
+          index: idx,
+          productId: it.productId ?? null,
+          name: String(it.name ?? prod?.name ?? 'Producto'),
+          quantity: qty,
+          unit: String(it.unit ?? prod?.unit ?? 'u'),
+          unitPrice: Number(it.unitPrice ?? 0),
+          subtotal: Number(it.subtotal ?? 0),
+          isWeighable,
+          sellByPieceVariableWeight: isPieceVar,
+          pieceCount: it.pieceCount != null ? Number(it.pieceCount) : (isPieceVar ? Math.round(qty) : null),
+          estimatedWeight: it.estimatedWeight != null ? Number(it.estimatedWeight) : null,
+          actualWeight: actWeight,
+          maxWeightMarginGrams: prod?.maxWeightMarginGrams ?? null,
+          storageLocation: loc,
+          weighingNotes: typeof it.weighingNotes === 'string' ? it.weighingNotes : null,
+          weighedByName: typeof it.weighedByName === 'string' ? it.weighedByName : null,
+          weighedAt: typeof it.weighedAt === 'string' ? it.weighedAt : null,
+          prepared: Boolean(it.prepared),
+          preparedByName: typeof it.preparedByName === 'string' ? it.preparedByName : null,
+          preparedAt: typeof it.preparedAt === 'string' ? it.preparedAt : null,
+        };
+      });
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        deliveryAddress: o.deliveryAddress,
+        clientId: o.clientId,
+        status: o.status,
+        weighingStatus: o.weighingStatus,
+        weighedAt: o.weighedAt,
+        weighedByName: o.weighedByName,
+        confirmedAt: o.confirmedAt,
+        confirmedByName: o.confirmedByName,
+        cancelledAt: o.cancelledAt,
+        cancelledByName: o.cancelledByName,
+        cancelReason: o.cancelReason,
+        auditHistory: Array.isArray(o.auditHistory) ? o.auditHistory : [],
+        notes: o.notes,
+        total: Number(o.total),
+        createdAt: o.createdAt,
+        items,
+        hasWeighables: items.some((i) => i.isWeighable),
+        hasNonWeighables: items.some((i) => !i.isWeighable),
+        depositBatchId: o.depositBatchId ?? null,
+        driverCollectionReport: o.driverCollectionReport ?? null,
+        clientCredit: o.clientId ? (creditByClient.get(o.clientId) ?? null) : null,
+      };
+    });
+
     const sortByLocation = (a: SummaryRow, b: SummaryRow) =>
       a.storageLocation.localeCompare(b.storageLocation, 'es') || a.name.localeCompare(b.name, 'es');
 
@@ -1746,6 +1883,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
         : null,
       myRoles,
       orders: enrichedOrders,
+      cancelledOrders,
       weighableSummary: Array.from(weighableMap.values()).sort(sortByLocation),
       nonWeighableSummary: Array.from(nonWeighableMap.values()).sort(sortByLocation),
       fullSummary: Array.from(fullMap.values()).sort(sortByLocation),

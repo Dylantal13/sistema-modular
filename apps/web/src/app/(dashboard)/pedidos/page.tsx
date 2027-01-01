@@ -23,7 +23,7 @@ import { ACTION_BTN } from '@/lib/color-system';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import TicketFolderHealthBanner from '@/components/settings/TicketFolderHealthBanner';
 
-const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
+import RouteLogisticsModal from '@/components/routes/RouteLogisticsModal';
 const OrderDocumentsHistoryModal = dynamic(() => import('@/components/orders/OrderDocumentsHistoryModal'), { ssr: false });
 const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
 const ClientQuickOrderModal = dynamic(() => import('@/components/clients/ClientQuickOrderModal'), { ssr: false });
@@ -311,7 +311,7 @@ export default function MonitorPedidosPage() {
   const [dateTo, setDateTo] = useState('');
   const [routeFilter, setRouteFilter] = useState('');
   const [availableRoutes, setAvailableRoutes] = useState<Array<{ id: string; name: string }>>([]);
-  const [logisticsRoute, setLogisticsRoute] = useState<{ id: string; name: string } | null>(null);
+  const [logisticsRoute, setLogisticsRoute] = useState<{ id: string; name: string; batchId?: string } | null>(null);
   const [docsHistoryOpen, setDocsHistoryOpen] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [docConfirmOrder, setDocConfirmOrder] = useState<MenuOrder | null>(null);
@@ -1865,11 +1865,42 @@ export default function MonitorPedidosPage() {
                                 <span className="inline-flex items-center gap-1 text-ivory/65 font-semibold">
                                   <MapPin className="w-3 h-3 text-sky-400 shrink-0" />
                                   {routeLabel}
-                                  {order.depositBatch ? ` · Hoja #${order.depositBatch.batchNumber}` : ''}
+                                  {order.depositBatch && (
+                                    <>
+                                      <span>·</span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLogisticsRoute({
+                                            id: order.routeId || availableRoutes[0]?.id || '',
+                                            name: routeLabel,
+                                            batchId: order.depositBatch!.id,
+                                          })
+                                        }
+                                        className="text-gold font-bold hover:underline"
+                                        title={`Abrir Hoja #${order.depositBatch.batchNumber} en Depósito`}
+                                      >
+                                        Hoja #{order.depositBatch.batchNumber}
+                                      </button>
+                                    </>
+                                  )}
                                 </span>
                               )}
                               {!routeLabel && order.depositBatch && (
-                                <span className="text-gold font-semibold">Hoja #{order.depositBatch.batchNumber}</span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLogisticsRoute({
+                                      id: order.routeId || availableRoutes[0]?.id || '',
+                                      name: 'Depósito',
+                                      batchId: order.depositBatch!.id,
+                                    })
+                                  }
+                                  className="text-gold font-bold hover:underline"
+                                  title={`Abrir Hoja #${order.depositBatch.batchNumber} en Depósito`}
+                                >
+                                  Hoja #{order.depositBatch.batchNumber}
+                                </button>
                               )}
                               <span className={`font-semibold ${order.saleId ? 'text-emerald-400' : 'text-amber-400'}`}>
                                 {order.saleId ? '· Cobrado' : '· Pago pendiente'}
@@ -2768,6 +2799,7 @@ export default function MonitorPedidosPage() {
         <RouteLogisticsModal
           routeId={logisticsRoute.id}
           routeName={logisticsRoute.name}
+          initialBatchId={logisticsRoute.batchId}
           availableRoutes={routesWithPendingOrders}
           onChangeRoute={(next) => setLogisticsRoute(next)}
           initialDateFrom={dateFrom}

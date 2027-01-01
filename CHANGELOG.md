@@ -45,6 +45,21 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `feat(deposito,pedidos,rutas): popover hover/tap de pedidos en Hoja #N, soft-cancel en Historial (sin repetir números), acceso directo desde Pedidos y botón Depósito unificado` (15:35) — Trazabilidad completa sin repetir números y apertura instantánea
+- **API (`apps/api/src/routes/routes.routes.ts`):**
+  - `GET /api/routes/deposit-batches`: incluye `orderSummaries` (`#Pedido`, cliente y estado) por hoja, soporta hojas `CANCELLED` en el historial de Admin y detecta hojas cuyos pedidos fueron todos cancelados individualmente.
+  - `DELETE /api/routes/deposit-batches/:batchId/cancel`: cambiado a **soft-cancel (Opción A)** — bloquea si hay pedidos ya cobrados, repone el stock, marca pedidos y hoja como `CANCELLED` (con actor, fecha y motivo) y limpia paradas pendientes para que **nunca se repita ningún número de pedido ni de hoja**.
+  - `GET /api/routes/:id/load-sheet`: devuelve `cancelledOrders` separado de `orders` para mostrar los cancelados en Historial sin trabar las hojas operativas activas.
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Agregada flechita con menú desplegable **hover/tap** en **`HOJA #N ▾`** mostrando los pedidos vinculados (`#001 · Cliente`, y etiqueta `Cancelado` si corresponde).
+  - En **Historial**, muestra hojas archivadas y canceladas, banner de hoja cancelada y tarjetas rojas **`Cancelado`** con trazabilidad (quién, cuándo, motivo y detalle de ítems).
+  - Agregado modo silencioso (`silent`) en `loadBatches` y `load` para que los refrescos en tiempo real no blanqueen ni parpadeen el modal.
+- **Pedidos y Rutas (`apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`):**
+  - Hacer clic en **`Hoja #N`** dentro de una tarjeta de Pedido abre Depósito directo en esa hoja (`initialBatchId`).
+  - Unificado el color del botón **`Depósito`** en Rutas con el botón primario sólido (`bg-gold text-navy`) de Pedidos.
+  - Importación directa de `RouteLogisticsModal` (sin carga lazy bloqueante) para eliminar el parpadeo/sensación de recarga al abrir Depósito desde Rutas.
+- **Archivos:** `apps/api/src/routes/routes.routes.ts`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `apps/web/src/app/(dashboard)/rutas/page.tsx`, `CHANGELOG.md`.
+
 ### `feat(deposito,pedidos): Hoja de Ruta limpia con cobranza plegable, botón "Cancelar hoja" (doble confirmación + reposición de stock) y tarjetas de Pedidos más compactas` (15:12) — Lectura rápida y cancelación completa de hojas
 - **API (`apps/api/src/routes/routes.routes.ts`):** nuevo endpoint `DELETE /api/routes/deposit-batches/:batchId/cancel` (solo Admin) que repone el stock de los pedidos no cobrados de la hoja, elimina las paradas vinculadas, los pedidos y el `DepositBatch` del historial.
 - **Hoja de Ruta (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**

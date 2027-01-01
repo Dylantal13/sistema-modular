@@ -16,7 +16,7 @@ import { MarqueeInput, MarqueeText } from '@/components/ui/MarqueeText';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { hasQuickOrderDraft } from '@/lib/draft-storage';
 
-const RouteLogisticsModal = dynamic(() => import('@/components/routes/RouteLogisticsModal'), { ssr: false });
+import RouteLogisticsModal from '@/components/routes/RouteLogisticsModal';
 const RouteCollectModal = dynamic(() => import('@/components/routes/RouteCollectModal'), { ssr: false });
 const ClientQuickOrderModal = dynamic(() => import('@/components/clients/ClientQuickOrderModal'), { ssr: false });
 
@@ -653,7 +653,7 @@ export default function RutasPage() {
                     type="button"
                     onClick={() => setLogisticsOpen(true)}
                     title="Hojas de Depósito"
-                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-light text-navy text-xs font-extrabold shadow-sm transition-colors shrink-0"
                   >
                     <ClipboardList className="w-3.5 h-3.5 shrink-0" />
                     <span>Depósito</span>

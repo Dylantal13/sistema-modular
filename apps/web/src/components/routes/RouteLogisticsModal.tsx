@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X, Scale, Package, Printer, CheckCircle2, ClipboardList, Tag,
   Loader2, History, AlertTriangle, Save, CheckSquare, Square, Lock, UserCheck,
-  Upload, FileText, Trash2, Archive, XCircle, DollarSign,
+  Upload, FileText, Trash2, Archive, XCircle, DollarSign, ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '@/lib/api';
@@ -69,8 +69,15 @@ interface DepositBatchSummary {
   assignedUserId?: string | null;
   assignedName?: string | null;
   depositUserNames?: Array<{ id: string; name: string }>;
-  status: 'OPEN' | 'DISPATCHED' | 'CLOSED';
+  status: 'OPEN' | 'DISPATCHED' | 'CLOSED' | 'CANCELLED';
   orderCount: number;
+  cancelledCount?: number;
+  orderSummaries?: Array<{
+    id: string;
+    orderNumber: number;
+    customerName: string;
+    status: string;
+  }>;
   reportedCount: number;
   deliveredCount: number;
   paidCount: number;
@@ -108,6 +115,9 @@ interface LoadSheetOrder {
   weighedByName: string | null;
   confirmedAt: string | null;
   confirmedByName: string | null;
+  cancelledAt?: string | null;
+  cancelledByName?: string | null;
+  cancelReason?: string | null;
   weighablesConfirmedAt?: string | null;
   weighablesConfirmedBy?: string | null;
   nonWeighablesConfirmedAt?: string | null;
@@ -168,7 +178,7 @@ interface LoadSheetPayload {
   batch?: {
     id: string;
     batchNumber: number;
-    status: 'OPEN' | 'DISPATCHED' | 'CLOSED';
+    status: 'OPEN' | 'DISPATCHED' | 'CLOSED' | 'CANCELLED';
     createdAt: string;
     createdByName?: string | null;
     confirmedAt?: string | null;
@@ -183,6 +193,7 @@ interface LoadSheetPayload {
   } | null;
   myRoles?: { isAdmin: boolean; isDriver: boolean; isDeposit: boolean };
   orders: LoadSheetOrder[];
+  cancelledOrders?: LoadSheetOrder[];
   weighableSummary: SummaryRow[];
   nonWeighableSummary?: SummaryRow[];
   fullSummary: SummaryRow[];
@@ -191,6 +202,7 @@ interface LoadSheetPayload {
 interface Props {
   routeId?: string;
   routeName?: string;
+  initialBatchId?: string;
   availableRoutes?: Array<{ id: string; name: string }>;
   onChangeRoute?: (next: { id: string; name: string }) => void;
   initialDateFrom?: string;
@@ -221,6 +233,7 @@ const esc = (s: string) =>
 export default function RouteLogisticsModal({
   routeId: initialRouteId,
   routeName: initialRouteName,
+  initialBatchId,
   availableRoutes: _availableRoutes,
   onChangeRoute: _onChangeRoute,
   initialDateFrom: _initialDateFrom,
@@ -240,6 +253,8 @@ export default function RouteLogisticsModal({
   const [closingBatch, setClosingBatch] = useState(false);
   const [cancellingBatch, setCancellingBatch] = useState(false);
   const [openReportOrderId, setOpenReportOrderId] = useState<string | null>(null);
+  const [ordersPopoverOpen, setOrdersPopoverOpen] = useState(false);
+  const ordersPopoverRef = useRef<HTMLDivElement | null>(null);
   const [uploadingSheet, setUploadingSheet] = useState(false);
   const [viewingSheet, setViewingSheet] = useState<{ url: string; name: string; mime: string; uploadedBy?: string | null; uploadedAt?: string | null } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -269,18 +284,18 @@ export default function RouteLogisticsModal({
     [batches],
   );
   const closedBatches = useMemo(
-    () => batches.filter((b) => b.status === 'CLOSED'),
+    () => batches.filter((b) => b.status === 'CLOSED' || b.status === 'CANCELLED'),
     [batches],
   );
   const selectedBatch = useMemo(
-    () => batches.find((b) => b.id === selectedBatchId) ?? activeBatches[0] ?? null,
-    [batches, activeBatches, selectedBatchId],
+    () => batches.find((b) => b.id === selectedBatchId) ?? activeBatches[0] ?? closedBatches[0] ?? null,
+    [batches, activeBatches, closedBatches, selectedBatchId],
   );
   const routeId = selectedBatch?.routeId ?? initialRouteId ?? '';
   const routeName = selectedBatch?.routeName ?? initialRouteName ?? 'Depósito';
 
-  const loadBatches = useCallback(async (preferredBatchId?: string) => {
-    setLoadingBatches(true);
+  const loadBatches = useCallback(async (preferredBatchId?: string, silent = false) => {
+    if (!silent) setLoadingBatches(true);
     try {
       const { data: res } = await api.get<{ batches: DepositBatchSummary[]; unassignedByRoute: UnassignedRouteGroup[] }>(
         '/routes/deposit-batches',
@@ -294,26 +309,44 @@ export default function RouteLogisticsModal({
       setSelectedBatchId((prev) => {
         if (preferredBatchId && list.some((b) => b.id === preferredBatchId)) return preferredBatchId;
         if (prev && list.some((b) => b.id === prev)) return prev;
+        if (initialBatchId && list.some((b) => b.id === initialBatchId)) return initialBatchId;
         if (initialRouteId) {
           const match = activeList.find((b) => b.routeId === initialRouteId);
           if (match) return match.id;
         }
-        return activeList[0]?.id ?? '';
+        return activeList[0]?.id ?? list[0]?.id ?? '';
       });
     } catch {
-      toast.error('No se pudieron cargar las hojas de depósito');
+      if (!silent) toast.error('No se pudieron cargar las hojas de depósito');
     } finally {
-      setLoadingBatches(false);
+      if (!silent) setLoadingBatches(false);
     }
-  }, [initialRouteId]);
+  }, [initialRouteId, initialBatchId]);
 
   useEffect(() => {
-    void loadBatches();
-  }, [loadBatches]);
+    void loadBatches(initialBatchId);
+  }, [loadBatches, initialBatchId]);
+
+  // Cerrar popover de pedidos incluidos al hacer click afuera
+  useEffect(() => {
+    if (!ordersPopoverOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (ordersPopoverRef.current && !ordersPopoverRef.current.contains(e.target as Node)) {
+        setOrdersPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [ordersPopoverOpen]);
 
   // Ajustar pestaña visible automáticamente según rol del usuario y estado de la hoja seleccionada
   useEffect(() => {
-    if (!selectedBatch || isAdmin) return;
+    if (!selectedBatch) return;
+    if (selectedBatch.status === 'CANCELLED' && isAdmin) {
+      setTab('history');
+      return;
+    }
+    if (isAdmin) return;
     if (selectedBatch.status === 'DISPATCHED') {
       setTab('route');
     } else if (selectedBatch.status === 'OPEN' && tab !== 'weigh' && tab !== 'full') {
@@ -580,25 +613,25 @@ export default function RouteLogisticsModal({
   };
 
   const handleCancelBatch = async () => {
-    if (!isAdmin || !selectedBatch) return;
+    if (!isAdmin || !selectedBatch || selectedBatch.status === 'CANCELLED') return;
     const ok1 = await confirmDialog({
       title: `Cancelar Hoja #${selectedBatch.batchNumber}`,
-      message: `¿Querés cancelar la Hoja #${selectedBatch.batchNumber} (${selectedBatch.routeName})? Esto eliminará los ${selectedBatch.orderCount} pedido(s) incluidos y borrará la hoja completa del historial.`,
+      message: `¿Querés cancelar la Hoja #${selectedBatch.batchNumber} (${selectedBatch.routeName})? Se marcarán como cancelados los ${selectedBatch.orderCount} pedido(s) incluidos, se repondrá el stock y quedará registrada en Historial.`,
       confirmLabel: 'Continuar',
     });
     if (!ok1) return;
     const ok2 = await confirmDialog({
-      title: 'Confirmación final (irreversible)',
-      message: `Última confirmación: se eliminarán definitivamente la Hoja #${selectedBatch.batchNumber} y sus pedidos (el stock descontado se repone automáticamente). ¿Confirmás cancelar?`,
-      confirmLabel: 'Sí, cancelar y borrar todo',
+      title: 'Confirmación final',
+      message: `Última confirmación: la Hoja #${selectedBatch.batchNumber} pasará a estado Cancelada (sin repetir nunca los números de pedido) y desaparecerá de las hojas activas de los empleados. ¿Confirmás?`,
+      confirmLabel: 'Sí, cancelar hoja',
     });
     if (!ok2) return;
     setCancellingBatch(true);
     try {
       await api.delete(`/routes/deposit-batches/${selectedBatch.id}/cancel`);
-      toast.success(`Hoja #${selectedBatch.batchNumber} y sus pedidos cancelados y eliminados`);
-      setSelectedBatchId('');
-      await loadBatches();
+      toast.success(`Hoja #${selectedBatch.batchNumber} marcada como cancelada y archivada en Historial`);
+      await loadBatches(selectedBatch.id, true);
+      setTab('history');
       onUpdated?.();
     } catch (err: any) {
       toast.error(err?.response?.data?.error ?? 'No se pudo cancelar la hoja');
@@ -723,14 +756,14 @@ export default function RouteLogisticsModal({
       : `/routes/${routeId}/load-sheet`;
   }, [routeId, selectedBatch?.id]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     const url = buildLoadSheetUrl();
     if (!url || !selectedBatch?.id) {
       setData(null);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const { data: res } = await api.get<LoadSheetPayload>(url, { headers: { 'x-no-cache': '1' } });
       setData(res);
@@ -756,9 +789,9 @@ export default function RouteLogisticsModal({
       setWeightDrafts(nextDrafts);
       setDriverDrafts(nextDriver);
     } catch {
-      toast.error('No se pudieron cargar las hojas de depósito');
+      if (!silent) toast.error('No se pudieron cargar las hojas de depósito');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [buildLoadSheetUrl, selectedBatch?.id]);
 
@@ -767,12 +800,8 @@ export default function RouteLogisticsModal({
   }, [load]);
 
   useRealtime(['kds:updated', 'menu:updated'], () => {
-    void loadBatches(selectedBatch?.id);
-    const url = buildLoadSheetUrl();
-    if (!url || !selectedBatch?.id) return;
-    api.get<LoadSheetPayload>(url, { headers: { 'x-no-cache': '1' } })
-      .then(({ data: fresh }) => setData(fresh))
-      .catch(() => {});
+    void loadBatches(selectedBatch?.id, true);
+    void load(true);
   });
 
   const groupedNonWeighable = useMemo(() => {
@@ -989,7 +1018,15 @@ export default function RouteLogisticsModal({
     const list = isAdmin ? [...activeBatches, ...closedBatches] : activeBatches;
     return list.map((b) => ({
       value: b.id,
-      label: `Hoja #${b.batchNumber} · ${b.routeName} (${b.status === 'OPEN' ? 'En depósito' : b.status === 'DISPATCHED' ? 'En reparto' : 'Cerrada'} · ${b.orderCount})`,
+      label: `Hoja #${b.batchNumber} · ${b.routeName} (${
+        b.status === 'OPEN'
+          ? 'En depósito'
+          : b.status === 'DISPATCHED'
+            ? 'En reparto'
+            : b.status === 'CANCELLED'
+              ? 'Cancelada'
+              : 'Cerrada'
+      } · ${b.orderCount})`,
     }));
   }, [isAdmin, activeBatches, closedBatches]);
 
@@ -1014,9 +1051,70 @@ export default function RouteLogisticsModal({
       <div className="px-4 sm:px-5 py-3 border-b border-gold/15 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase shrink-0">
-              {selectedBatch ? `Hoja #${selectedBatch.batchNumber}` : 'Hojas de Depósito'}
-            </span>
+            {selectedBatch ? (
+              <div
+                ref={ordersPopoverRef}
+                className="relative shrink-0"
+                onMouseEnter={() => setOrdersPopoverOpen(true)}
+                onMouseLeave={() => setOrdersPopoverOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOrdersPopoverOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase transition-colors ${
+                    selectedBatch.status === 'CANCELLED'
+                      ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                      : 'bg-gold/15 hover:bg-gold/25 border-gold/30 text-gold'
+                  }`}
+                  title="Ver pedidos incluidos en esta hoja"
+                >
+                  <span>Hoja #{selectedBatch.batchNumber}</span>
+                  <ChevronDown className={`w-3 h-3 transition-transform ${ordersPopoverOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {ordersPopoverOpen && (
+                  <div className="absolute left-0 top-full pt-1.5 z-50 w-64 sm:w-72">
+                    <div className="rounded-xl bg-navy-light border border-ivory/20 shadow-xl p-2.5 space-y-1.5">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-ivory/55 px-1">
+                        Pedidos en Hoja #{selectedBatch.batchNumber} ({selectedBatch.orderSummaries?.length ?? selectedBatch.orderCount})
+                      </p>
+                      {(selectedBatch.orderSummaries ?? []).length === 0 ? (
+                        <p className="text-[11px] text-ivory/50 px-1 py-1">Sin pedidos vinculados.</p>
+                      ) : (
+                        <div className="max-h-56 overflow-y-auto divide-y divide-ivory/10">
+                          {(selectedBatch.orderSummaries ?? []).map((os) => {
+                            const isCancelled = os.status === 'CANCELLED';
+                            return (
+                              <div
+                                key={os.id}
+                                className="flex items-center justify-between gap-2 px-1 py-1.5 text-[11px]"
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className={`font-extrabold tabular-nums shrink-0 ${isCancelled ? 'text-red-400 line-through' : 'text-gold'}`}>
+                                    #{String(os.orderNumber).padStart(3, '0')}
+                                  </span>
+                                  <span className={`truncate font-semibold ${isCancelled ? 'text-ivory/45 line-through' : 'text-ivory'}`}>
+                                    {os.customerName}
+                                  </span>
+                                </div>
+                                {isCancelled && (
+                                  <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-bold text-red-400 shrink-0">
+                                    Cancelado
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md bg-gold/15 border border-gold/30 text-[10px] font-bold text-gold uppercase shrink-0">
+                Hojas de Depósito
+              </span>
+            )}
             {batchSelectorOptions.length > 0 ? (
               <div className="w-full sm:w-80 min-w-0">
                 <CustomSelect
@@ -1038,7 +1136,9 @@ export default function RouteLogisticsModal({
                 ? ' · En preparación'
                 : selectedBatch.status === 'DISPATCHED'
                   ? ' · Confirmada (en reparto)'
-                  : ' · Cerrada (Historial)'}
+                  : selectedBatch.status === 'CANCELLED'
+                    ? ' · Cancelada (Historial)'
+                    : ' · Cerrada (Historial)'}
             </p>
           )}
         </div>
@@ -1154,7 +1254,7 @@ export default function RouteLogisticsModal({
           <div className="py-16 flex items-center justify-center gap-2 text-ivory/50 text-sm">
             <Loader2 className="w-5 h-5 animate-spin text-gold" /> Cargando hojas de depósito...
           </div>
-        ) : !selectedBatch || !data || data.orders.length === 0 ? (
+        ) : !selectedBatch || !data || (data.orders.length === 0 && (data.cancelledOrders?.length ?? 0) === 0) ? (
           <div className="py-12 text-center space-y-2 max-w-md mx-auto">
             <Package className="w-8 h-8 text-ivory/25 mx-auto" />
             <p className="text-sm font-semibold text-ivory/75">
@@ -1650,19 +1750,122 @@ export default function RouteLogisticsModal({
             )
           ) : tab === 'history' ? (
             <div className="space-y-3">
+              {selectedBatch?.status === 'CANCELLED' && (
+                <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 flex items-start gap-2.5 text-xs">
+                  <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-red-400">
+                      Hoja #{selectedBatch.batchNumber} cancelada
+                    </p>
+                    <p className="text-[11px] text-ivory/65">
+                      {selectedBatch.closedByName ? `Cancelada por ${selectedBatch.closedByName}` : 'Cancelada'}
+                      {selectedBatch.closedAt ? ` · ${new Date(selectedBatch.closedAt).toLocaleString('es-AR')}` : ''}
+                      {' · El stock fue repuesto y los números de pedido quedan reservados.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {isAdmin && closedBatches.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-ivory/50">
+                    Hojas archivadas y canceladas ({closedBatches.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {closedBatches.map((cb) => {
+                      const isSel = selectedBatch?.id === cb.id;
+                      const isCanc = cb.status === 'CANCELLED';
+                      return (
+                        <button
+                          key={cb.id}
+                          type="button"
+                          onClick={() => setSelectedBatchId(cb.id)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                            isSel
+                              ? isCanc
+                                ? 'bg-red-500/15 border-red-500/45 text-red-400'
+                                : 'bg-gold/15 border-gold text-gold'
+                              : 'bg-white/5 hover:bg-white/10 border-ivory/15 text-ivory/75'
+                          }`}
+                        >
+                          <span>Hoja #{cb.batchNumber} · {cb.routeName}</span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[9px] font-extrabold ${
+                              isCanc
+                                ? 'bg-red-500/15 text-red-400'
+                                : 'bg-emerald-500/15 text-emerald-400'
+                            }`}
+                          >
+                            {isCanc ? 'Cancelada' : 'Cerrada'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <p className="text-xs text-ivory/60">
-                Historial agrupado por pedido cerrado. Tocá un pedido para ver sus 3 hojas (Pesables, No Pesables y Hoja de Ruta) y qué empleado completó cada campo.
+                Historial agrupado por pedido cerrado o cancelado. Tocá un pedido para ver el detalle y la trazabilidad.
               </p>
-              {closedHistoryOrders.length === 0 ? (
+
+              {closedHistoryOrders.length === 0 && (data.cancelledOrders?.length ?? 0) === 0 ? (
                 <div className="py-12 px-4 rounded-xl border border-ivory/10 bg-navy/40 text-center space-y-1.5">
                   <History className="w-8 h-8 text-ivory/25 mx-auto" />
-                  <p className="text-sm font-semibold text-ivory/75">Todavía no hay pedidos con hojas cerradas</p>
+                  <p className="text-sm font-semibold text-ivory/75">Todavía no hay pedidos cerrados ni cancelados en esta hoja</p>
                   <p className="text-xs text-ivory/45">
-                    Cuando el Administrador confirme las hojas de Pesables y No Pesables de un pedido, quedará archivado acá con sus 3 hojas.
+                    Cuando el Administrador confirme una hoja o se cancele un pedido, quedará archivado acá con su trazabilidad.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2.5">
+                  {(data.cancelledOrders ?? []).map((order) => {
+                    const isOpen = expandedOrderSheetId === order.id;
+                    return (
+                      <div key={order.id} className="rounded-xl border border-red-500/30 bg-red-500/10 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderSheetId(isOpen ? null : order.id)}
+                          className="w-full text-left px-3.5 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-white/[4%] transition-colors"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center flex-wrap gap-2">
+                              <span className="text-xs font-extrabold text-red-400 line-through">
+                                #{String(order.orderNumber).padStart(3, '0')}
+                              </span>
+                              <span className="text-sm font-bold text-ivory truncate">
+                                {order.customerName || 'Cliente'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[10px] font-bold text-red-400">
+                                Cancelado
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-ivory/60">
+                              {order.cancelledAt ? new Date(order.cancelledAt).toLocaleString('es-AR') : new Date(order.createdAt).toLocaleDateString('es-AR')}
+                              {order.cancelledByName ? ` · por ${order.cancelledByName}` : ''}
+                              {order.cancelReason ? ` · Motivo: ${order.cancelReason}` : ''}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-sm font-extrabold text-ivory/60 line-through tabular-nums">{fmtARS(order.total)}</p>
+                            <p className="text-[10px] font-semibold text-red-400">{isOpen ? 'Ocultar detalle' : 'Ver detalle'}</p>
+                          </div>
+                        </button>
+                        {isOpen && (
+                          <div className="border-t border-red-500/20 bg-navy-light/50 p-3 space-y-1.5">
+                            {order.items.map((it) => (
+                              <div key={it.index} className="flex items-center justify-between gap-2 text-xs text-ivory/75">
+                                <span className="truncate">
+                                  {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
+                                </span>
+                                <span className="tabular-nums font-semibold shrink-0">{fmtARS(it.subtotal)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                   {closedHistoryOrders.map(({ order, hasWeigh, hasNonWeigh }) => {
                     const isOpen = expandedOrderSheetId === order.id;
                     const weighItems = order.items.filter((i) => i.isWeighable);
@@ -1954,13 +2157,13 @@ export default function RouteLogisticsModal({
                           <span>Cerrar hoja</span>
                         </button>
                       )}
-                      {isAdmin && selectedBatch && (
+                      {isAdmin && selectedBatch && selectedBatch.status !== 'CANCELLED' && (
                         <button
                           type="button"
                           disabled={cancellingBatch}
                           onClick={() => void handleCancelBatch()}
                           className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/30 text-[11px] font-bold text-red-400 transition-colors disabled:opacity-50"
-                          title="Cancela y elimina esta hoja junto con sus pedidos (requiere doble confirmación)"
+                          title="Cancela esta hoja y sus pedidos, reponiendo stock y archivándola en Historial (requiere doble confirmación)"
                         >
                           {cancellingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5 shrink-0" />}
                           <span>Cancelar hoja</span>
