@@ -49,7 +49,9 @@ interface PurchaseItemDraft {
   unit: BaseWeightUnit;
   sellByPieceVariableWeight?: boolean;
   quantity: string;
+  weightKg?: string;
   unitCost: string;
+  manualTotal?: string;
   salePrice: string;
   lotNumber: string;
   expiryDate: string;
@@ -60,6 +62,7 @@ interface PurchaseItem {
   id: string;
   quantity: number;
   unit?: string;
+  weightKg?: string | number | null;
   unitCost: string;
   effectiveUnitCost?: string | null;
   subtotal: string;
@@ -838,28 +841,45 @@ export default function ComprasPage() {
     }
   };
 
+  // Helper de subtotal por línea (soporta Pieza con peso kg opcional y/o total manual)
+  const computeLineSubtotal = useCallback((it: PurchaseItemDraft): number => {
+    const q = parseFloat(it.quantity) || 0;
+    const c = parseFloat(it.unitCost) || 0;
+    if (it.sellByPieceVariableWeight) {
+      const w = parseFloat(it.weightKg || '') || 0;
+      const mt = parseFloat(it.manualTotal || '') || 0;
+      if (w > 0 && c > 0) return Math.round(w * c * 100) / 100;
+      if (mt > 0) return Math.round(mt * 100) / 100;
+      return Math.round(q * c * 100) / 100;
+    }
+    return Math.round(q * c * 100) / 100;
+  }, []);
+
   // Cálculo en vivo de subtotales y costo real unitario con prorrateo de costos extra
   const { itemsSubtotal, extraCostsNum, grandTotal, effectiveCostsByKey } = useMemo(() => {
     let sub = 0;
     let totalQty = 0;
     for (const it of items) {
       const q = parseFloat(it.quantity) || 0;
-      const c = parseFloat(it.unitCost) || 0;
-      sub += q * c;
+      sub += computeLineSubtotal(it);
       totalQty += q;
     }
     const extra = Math.max(0, parseFloat(extraCosts) || 0);
     const map: Record<string, number> = {};
     for (const it of items) {
       const q = parseFloat(it.quantity) || 0;
+      const w = parseFloat(it.weightKg || '') || 0;
       const c = parseFloat(it.unitCost) || 0;
+      const lineSub = computeLineSubtotal(it);
+      const denom = it.sellByPieceVariableWeight && w > 0 ? w : q;
       let eff = c;
-      if (extra > 0 && q > 0) {
+      if (extra > 0 && denom > 0) {
         if (extraCostsSplitMode === 'PROPORTIONAL' && sub > 0) {
-          const share = (q * c) / sub;
-          eff = Math.round((c + (extra * share) / q) * 100) / 100;
+          const share = lineSub / sub;
+          eff = Math.round((c + (extra * share) / denom) * 100) / 100;
         } else if (totalQty > 0) {
-          eff = Math.round((c + extra / totalQty) * 100) / 100;
+          const share = q / totalQty;
+          eff = Math.round((c + (extra * share) / denom) * 100) / 100;
         }
       }
       map[it.key] = eff;
@@ -870,7 +890,7 @@ export default function ComprasPage() {
       grandTotal: Math.round((sub + extra) * 100) / 100,
       effectiveCostsByKey: map,
     };
-  }, [items, extraCosts, extraCostsSplitMode]);
+  }, [items, extraCosts, extraCostsSplitMode, computeLineSubtotal]);
 
   const handleSubmit = async () => {
     if (!supplierId || items.length === 0) {
@@ -880,6 +900,7 @@ export default function ComprasPage() {
     for (const it of items) {
       const q = parseFloat(it.quantity);
       const c = parseFloat(it.unitCost);
+      const mt = parseFloat(it.manualTotal || '');
       if (it.isNew && !it.name.trim()) {
         setFormError('Completá el nombre de todos los productos nuevos.');
         return;
@@ -888,7 +909,14 @@ export default function ComprasPage() {
         setFormError(`Indicá una cantidad mayor a 0 para "${it.name || 'el producto'}".`);
         return;
       }
-      if (!Number.isFinite(c) || c < 0) {
+      if (it.sellByPieceVariableWeight) {
+        const hasValidCost = Number.isFinite(c) && c >= 0;
+        const hasValidManual = Number.isFinite(mt) && mt > 0;
+        if (!hasValidCost && !hasValidManual) {
+          setFormError(`Indicá el costo/kg o el total de compra para "${it.name || 'el producto'}".`);
+          return;
+        }
+      } else if (!Number.isFinite(c) || c < 0) {
         setFormError(`Indicá un costo válido para "${it.name || 'el producto'}".`);
         return;
       }
@@ -904,29 +932,36 @@ export default function ComprasPage() {
         extraCosts: extraCostsNum,
         extraCostsNotes: extraCostsNotes.trim() || undefined,
         extraCostsSplitMode,
-        items: items.map((i) => ({
-          ...(i.isNew
-            ? {
-                newProduct: {
-                  name: i.name.trim(),
-                  sku: i.sku.trim() || undefined,
-                  barcode: i.barcode.trim() || undefined,
-                  categoryId: i.categoryId || null,
-                  unit: i.unit,
-                  salePrice: i.salePrice.trim() !== '' ? (parseFloat(i.salePrice) || 0) : undefined,
-                  imageUrl: i.imageUrl || null,
-                },
-              }
-            : {
-                productId: i.productId,
-                imageUrl: i.imageUrl || undefined,
-              }),
-          unit: i.unit,
-          quantity: parseFloat(i.quantity),
-          unitCost: parseFloat(i.unitCost),
-          lotNumber: i.lotNumber.trim() || undefined,
-          expiryDate: i.expiryDate ? new Date(`${i.expiryDate}T12:00:00`).toISOString() : undefined,
-        })),
+        items: items.map((i) => {
+          const w = parseFloat(i.weightKg || '');
+          const lineSub = computeLineSubtotal(i);
+          const parsedCost = parseFloat(i.unitCost);
+          return {
+            ...(i.isNew
+              ? {
+                  newProduct: {
+                    name: i.name.trim(),
+                    sku: i.sku.trim() || undefined,
+                    barcode: i.barcode.trim() || undefined,
+                    categoryId: i.categoryId || null,
+                    unit: i.unit,
+                    salePrice: i.salePrice.trim() !== '' ? (parseFloat(i.salePrice) || 0) : undefined,
+                    imageUrl: i.imageUrl || null,
+                  },
+                }
+              : {
+                  productId: i.productId,
+                  imageUrl: i.imageUrl || undefined,
+                }),
+            unit: i.unit,
+            quantity: parseFloat(i.quantity),
+            ...(i.sellByPieceVariableWeight && Number.isFinite(w) && w > 0 ? { weightKg: w } : {}),
+            unitCost: Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : 0,
+            ...(i.sellByPieceVariableWeight && lineSub > 0 ? { lineTotal: lineSub } : {}),
+            lotNumber: i.lotNumber.trim() || undefined,
+            expiryDate: i.expiryDate ? new Date(`${i.expiryDate}T12:00:00`).toISOString() : undefined,
+          };
+        }),
         updateCostPrice: updateCost,
         recalculateSalePriceByMargin: recalcSalePrice,
         invoiceType: invoiceType || undefined,
@@ -1680,8 +1715,9 @@ export default function ComprasPage() {
                 <div className="space-y-2.5">
                   {items.map((it, idx) => {
                     const q = parseFloat(it.quantity) || 0;
+                    const w = parseFloat(it.weightKg || '') || 0;
                     const c = parseFloat(it.unitCost) || 0;
-                    const lineSub = q * c;
+                    const lineSub = computeLineSubtotal(it);
                     const effCost = effectiveCostsByKey[it.key] ?? c;
                     const isFractional = it.unit !== 'u' && it.unit !== 'pz';
                     const catName =
@@ -1733,20 +1769,151 @@ export default function ComprasPage() {
                           </button>
                         </div>
 
-                        {/* Campos: Cantidad, Costo unitario, Lote, Vencimiento */}
+                        {/* Campos: para Pieza (Cantidad, Peso kg opc., Costo/kg, Total auto/manual) + Lote/Venc. */}
+                        {it.sellByPieceVariableWeight ? (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <div>
+                                <label className="block text-[10px] text-ivory/50 mb-0.5">Cantidad (piezas)</label>
+                                <DecimalInput
+                                  min={0}
+                                  allowDecimals={false}
+                                  inputMode="numeric"
+                                  value={it.quantity}
+                                  onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
+                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] text-ivory/50 mb-0.5">Peso total kg (opc.)</label>
+                                <DecimalInput
+                                  min={0}
+                                  step="any"
+                                  inputMode="decimal"
+                                  value={it.weightKg ?? ''}
+                                  onChange={(e) => {
+                                    const nextW = e.target.value;
+                                    const parsedW = parseFloat(nextW);
+                                    const parsedMt = parseFloat(it.manualTotal || '');
+                                    const parsedC = parseFloat(it.unitCost);
+                                    setItems((prev) =>
+                                      prev.map((row, i) => {
+                                        if (i !== idx) return row;
+                                        if (Number.isFinite(parsedW) && parsedW > 0) {
+                                          if (Number.isFinite(parsedC) && parsedC > 0) {
+                                            return { ...row, weightKg: nextW, manualTotal: '' };
+                                          }
+                                          if (Number.isFinite(parsedMt) && parsedMt > 0) {
+                                            return {
+                                              ...row,
+                                              weightKg: nextW,
+                                              unitCost: String(Math.round((parsedMt / parsedW) * 100) / 100),
+                                            };
+                                          }
+                                        }
+                                        return { ...row, weightKg: nextW };
+                                      }),
+                                    );
+                                  }}
+                                  placeholder="Ej: 78.5"
+                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] text-ivory/50 mb-0.5">Costo / kg ($)</label>
+                                <DecimalInput
+                                  min={0}
+                                  step="any"
+                                  inputMode="decimal"
+                                  value={it.unitCost}
+                                  onChange={(e) => {
+                                    const nextC = e.target.value;
+                                    setItems((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx
+                                          ? { ...row, unitCost: nextC, ...(parseFloat(row.weightKg || '') > 0 ? { manualTotal: '' } : {}) }
+                                          : row,
+                                      ),
+                                    );
+                                  }}
+                                  placeholder="0"
+                                  className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-[10px] text-ivory/50 mb-0.5">
+                                  Total compra ($) {w > 0 && c > 0 ? '· auto' : '· manual'}
+                                </label>
+                                <DecimalInput
+                                  min={0}
+                                  step="any"
+                                  inputMode="decimal"
+                                  value={w > 0 && c > 0 ? String(Math.round(w * c * 100) / 100) : (it.manualTotal ?? '')}
+                                  onChange={(e) => {
+                                    const nextMt = e.target.value;
+                                    const parsedMt = parseFloat(nextMt);
+                                    setItems((prev) =>
+                                      prev.map((row, i) => {
+                                        if (i !== idx) return row;
+                                        const rowW = parseFloat(row.weightKg || '');
+                                        if (Number.isFinite(rowW) && rowW > 0 && Number.isFinite(parsedMt) && parsedMt > 0) {
+                                          return {
+                                            ...row,
+                                            manualTotal: nextMt,
+                                            unitCost: String(Math.round((parsedMt / rowW) * 100) / 100),
+                                          };
+                                        }
+                                        return { ...row, manualTotal: nextMt };
+                                      }),
+                                    );
+                                  }}
+                                  placeholder="Total factura"
+                                  className="w-full bg-navy-light border border-gold/30 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs font-bold tabular-nums text-ivory outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            {w > 0 && q > 0 && (
+                              <div className="px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 text-[11px] text-sky-400 font-medium tabular-nums">
+                                Promedio comprado: <strong>~{(w / q).toFixed(2)} kg/pz</strong> · Habilita doble verificación de peso en Depósito
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] text-ivory/45 mb-0.5">Lote (opc.)</label>
+                                <input
+                                  value={it.lotNumber}
+                                  onChange={(e) => updateItemField(idx, 'lotNumber', e.target.value)}
+                                  placeholder="Ej: L-2409"
+                                  className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2.5 py-1.5 text-xs font-mono text-ivory placeholder-ivory/25 outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-ivory/45 mb-0.5">Vencimiento (opc.)</label>
+                                <CustomDatePicker
+                                  value={it.expiryDate}
+                                  onChange={(v) => updateItemField(idx, 'expiryDate', v)}
+                                  allowClear
+                                  placeholder="Sin venc."
+                                  buttonClassName="!py-1.5 !px-2 !rounded-lg !bg-navy-light"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">
-                              {it.sellByPieceVariableWeight
-                                ? 'Cantidad (piezas)'
-                                : scaleEnabled
-                                  ? `Cantidad (${it.unit})`
-                                  : 'Cantidad'}
+                              {scaleEnabled ? `Cantidad (${it.unit})` : 'Cantidad'}
                             </label>
                             <DecimalInput
                               min={0}
-                              allowDecimals={!(it.sellByPieceVariableWeight) && Boolean(scaleEnabled && isFractional)}
-                              inputMode={it.sellByPieceVariableWeight || !isFractional ? 'numeric' : 'decimal'}
+                              allowDecimals={Boolean(scaleEnabled && isFractional)}
+                              inputMode={!isFractional ? 'numeric' : 'decimal'}
                               value={it.quantity}
                               onChange={(e) => updateItemField(idx, 'quantity', e.target.value)}
                               className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-lg px-2.5 py-1.5 text-xs tabular-nums text-ivory outline-none"
@@ -1755,11 +1922,7 @@ export default function ComprasPage() {
 
                           <div>
                             <label className="block text-[10px] text-ivory/45 mb-0.5">
-                              {it.sellByPieceVariableWeight
-                                ? 'Costo / pieza ($)'
-                                : scaleEnabled && isFractional
-                                  ? `Costo / ${it.unit} ($)`
-                                  : 'Costo unit. ($)'}
+                              {scaleEnabled && isFractional ? `Costo / ${it.unit} ($)` : 'Costo unit. ($)'}
                             </label>
                             <DecimalInput
                               min={0}
@@ -1793,6 +1956,7 @@ export default function ComprasPage() {
                             />
                           </div>
                         </div>
+                        )}
 
                         {/* Aviso en vivo si cambió el costo respecto al costo actual en Inventario */}
                         {(() => {
@@ -1827,7 +1991,7 @@ export default function ComprasPage() {
                           </span>
                           {extraCostsNum > 0 && (
                             <span className="text-emerald-400 tabular-nums font-medium">
-                              Costo real puesto en local: <strong>{fmt(effCost)} / {it.sellByPieceVariableWeight ? 'pz' : it.unit}</strong>
+                              Costo real puesto en local: <strong>{fmt(effCost)} / {it.sellByPieceVariableWeight ? 'kg' : it.unit}</strong>
                             </span>
                           )}
                         </div>

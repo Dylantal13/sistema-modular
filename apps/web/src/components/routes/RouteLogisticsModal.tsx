@@ -27,6 +27,8 @@ interface LoadSheetItem {
   pieceCount: number | null;
   estimatedWeight: number | null;
   actualWeight: number | null;
+  avgPurchasePieceWeight?: number | null;
+  stockWeightKg?: number | null;
   maxWeightMarginGrams?: number | null;
   storageLocation: string;
   weighingNotes: string | null;
@@ -1415,6 +1417,28 @@ export default function RouteLogisticsModal({
                               </button>
                             </div>
                           </div>
+
+                          {(() => {
+                            if (!it.sellByPieceVariableWeight || !it.avgPurchasePieceWeight || it.avgPurchasePieceWeight <= 0) return null;
+                            const partsTotal = parts.reduce((a, b) => a + b, 0);
+                            const inputNum = parseFloat(draftVal.replace(',', '.'));
+                            const candidateWeight =
+                              partsTotal + (Number.isFinite(inputNum) && inputNum > 0 ? inputNum : 0) ||
+                              (it.actualWeight ?? 0);
+                            if (!(candidateWeight > 0)) return null;
+                            const expectedKg = it.avgPurchasePieceWeight * requestedPieces;
+                            const dev = Math.abs(candidateWeight - expectedKg) / expectedKg;
+                            if (dev <= 0.3) return null;
+                            return (
+                              <div className="mt-1 px-2 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-[10px] font-semibold text-amber-400 flex items-center gap-1.5">
+                                <AlertTriangle className="w-3 h-3 shrink-0" />
+                                <span>
+                                  Verificá el peso: promedio comprado ~{it.avgPurchasePieceWeight.toFixed(2)} kg/pz
+                                  {' '}(esperado ~{expectedKg.toFixed(2)} kg para {requestedPieces} pz).
+                                </span>
+                              </div>
+                            );
+                          })()}
 
                           {parts.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1 pl-0.5">

@@ -1585,6 +1585,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
             sellByWeight: true,
             sellByPieceVariableWeight: true,
             estimatedPieceWeight: true,
+            stockWeightKg: true,
             maxWeightMarginGrams: true,
             storageLocation: true,
           },
@@ -1729,6 +1730,8 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
           pieceCount: it.pieceCount != null ? Number(it.pieceCount) : (isPieceVar ? Math.round(qty) : null),
           estimatedWeight: estWeight,
           actualWeight: actWeight,
+          avgPurchasePieceWeight: prod?.estimatedPieceWeight != null ? Number(prod.estimatedPieceWeight) : null,
+          stockWeightKg: prod?.stockWeightKg != null ? Number(prod.stockWeightKg) : null,
           maxWeightMarginGrams: prod?.maxWeightMarginGrams ?? null,
           storageLocation: loc,
           weighingNotes: typeof it.weighingNotes === 'string' ? it.weighingNotes : null,
@@ -1927,14 +1930,24 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
 
     const rawItems = Array.isArray(order.items) ? [...(order.items as Array<Record<string, any>>)] : [];
     const weightMap = new Map(parsed.items.map((w) => [w.index, w]));
+    const weightDeltasByProduct = new Map<string, number>();
     const updatedItems = rawItems.map((it, idx) => {
       const w = weightMap.get(idx);
       if (!w) return it;
       const unitPrice = Number(it.unitPrice ?? 0);
-      const nextSubtotal = Math.round(unitPrice * w.actualWeight * 100) / 100;
+      const prevWeight = it.actualWeight != null && Number(it.actualWeight) > 0 ? Number(it.actualWeight) : 0;
+      const nextWeight = Math.round(w.actualWeight * 1000) / 1000;
+      const delta = Math.round((nextWeight - prevWeight) * 1000) / 1000;
+      if (typeof it.productId === 'string' && it.productId && delta !== 0) {
+        weightDeltasByProduct.set(
+          it.productId,
+          Math.round(((weightDeltasByProduct.get(it.productId) ?? 0) + delta) * 1000) / 1000,
+        );
+      }
+      const nextSubtotal = Math.round(unitPrice * nextWeight * 100) / 100;
       return {
         ...it,
-        actualWeight: Math.round(w.actualWeight * 1000) / 1000,
+        actualWeight: nextWeight,
         subtotal: nextSubtotal,
         weighedByName: actorName,
         weighedById: userId,
@@ -1975,6 +1988,20 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
         where: { tenantId, routeId: req.params.id, orderId: order.id },
         data: { amountToCollect: nextTotal },
       });
+      // Si el producto lleva control de stock en kg (cargado en Compras), descontar los kg pesados
+      for (const [prodId, deltaKg] of weightDeltasByProduct.entries()) {
+        const p = await tx.product.findFirst({
+          where: { id: prodId, tenantId },
+          select: { id: true, stockWeightKg: true },
+        });
+        if (p && p.stockWeightKg != null) {
+          const nextKg = Math.max(0, Math.round((Number(p.stockWeightKg) - deltaKg) * 1000) / 1000);
+          await tx.product.update({
+            where: { id: p.id },
+            data: { stockWeightKg: nextKg },
+          });
+        }
+      }
       return o;
     });
 

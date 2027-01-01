@@ -2130,7 +2130,7 @@ tr:nth-child(even) td{background:#fafafa}
                         const priceVal = parseFloat(p.price) || 0;
                         const isCostOnly = isGastroSuppliesOnly || (costVal > 0 && (priceVal <= 0 || Math.abs(priceVal - costVal) < 0.01));
                         const costUnit = p.sellByPieceVariableWeight
-                          ? 'pz'
+                          ? 'kg'
                           : (p.unit === 'pz' ? 'pz' : (scaleEnabled && p.unit && p.unit !== 'u' ? p.unit : null));
                         const priceUnit = p.sellByPieceVariableWeight
                           ? 'kg'

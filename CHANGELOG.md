@@ -45,6 +45,18 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `feat(inventario,compras,deposito): Costo/kg directo en Piezas, peso comprado opcional con total auto/manual en Compras y doble verificación de peso en Hoja de Pesables` (17:22) — Control real de peso y costos para distribuidoras
+- **Base de Datos (`packages/database/prisma/schema.prisma`, migración `20270101172000_purchase_item_weight_and_product_weight`):**
+  - Agregados `PurchaseItem.weightKg` (peso total comprado en kg, opcional) y `Product.stockWeightKg` (seguimiento de kg comprados vs. kg pesados/despachados en cámara).
+- **Inventario (`apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`):**
+  - Para productos en **`Pieza`**, eliminados los campos deshabilitados de Margen % y Precio de venta; queda únicamente un campo limpio y editable rápido de **`Costo por kg`** sincronizado con Listas de Precios (y la tarjeta muestra `Costo /kg`).
+- **Compras a Proveedores (`apps/api/src/routes/purchases.routes.ts`, `apps/web/src/app/(dashboard)/compras/page.tsx`):**
+  - Para productos en **`Pieza`**, se agregan **Peso total kg *(opcional)***, **Costo / kg ($)** y **Total compra ($)** (calcula automáticamente `peso × costo/kg`, o si cargás el total manual calcula `costo/kg` si hay peso o guarda el total manual si no sabés el peso).
+  - Al guardar una compra con peso, acumula `stockWeightKg`, calcula el promedio real comprado (`kg/pz`) para doble verificación y actualiza el `Costo / kg` en Inventario y Listas de Precios.
+- **Depósito — Hoja de Pesables (`apps/api/src/routes/routes.routes.ts`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Al pesar piezas en Hoja de Pesables, descuenta los kg reales de `Product.stockWeightKg` (si está activo) y muestra una **alerta visual de doble verificación** (no bloqueante) si el peso ingresado se desvía más de ±30% respecto del promedio real comprado.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20270101172000_purchase_item_weight_and_product_weight/migration.sql`, `apps/api/src/routes/purchases.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/inventory/page.tsx`, `apps/web/src/app/(dashboard)/compras/page.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(landing,inventory): quitar query string en next/image (error build Next 16) y agregar MarqueeText a títulos de productos en Inventario` (16:56) — Fix deploy Next 16 y títulos largos legibles
 - **Landing (`apps/web/src/components/landing/ScreenshotsShowcase.tsx`):** eliminado `?v=2` de las rutas `src` de `next/image` (Next.js 16 rechaza query strings locales no declarados en `images.localPatterns` durante el prerender de `/`).
 - **Inventario (`apps/web/src/app/(dashboard)/inventory/page.tsx`):** aplicado `MarqueeText` al título de cada producto (tanto en tarjetas mobile como en tabla desktop) para que textos largos se desplacen suavemente en lugar de cortarse.

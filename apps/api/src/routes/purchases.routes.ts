@@ -28,7 +28,9 @@ const itemSchema = z.object({
   newProduct: newProductInlineSchema.optional(),
   quantity:   z.number().positive(),
   unit:       unitEnum.optional(),
+  weightKg:   z.number().positive().nullable().optional(),
   unitCost:   z.number().nonnegative(),
+  lineTotal:  z.number().nonnegative().nullable().optional(),
   lotNumber:  z.string().trim().max(60).optional(),
   expiryDate: z.string().optional(),
   imageUrl:   z.string().max(4_000_000).nullable().optional(),
@@ -140,8 +142,33 @@ router.post('/', async (req: Request, res: Response) => {
     }
     const existingMap = new Map(existingProducts.map((p) => [p.id, p]));
 
-    const itemsSubtotal = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
-    const totalQty = items.reduce((sum, i) => sum + i.quantity, 0);
+    const rawComputed = items.map((i) => {
+      const prev = i.productId ? existingMap.get(i.productId) : undefined;
+      const isPiece = Boolean(prev?.sellByPieceVariableWeight);
+      const qty = round3(i.quantity);
+      const weightKg = i.weightKg != null && i.weightKg > 0 ? round3(i.weightKg) : null;
+      let baseCost = round2(i.unitCost);
+      let sub = 0;
+
+      if (isPiece) {
+        if (weightKg != null && baseCost > 0) {
+          sub = round2(weightKg * baseCost);
+        } else if (i.lineTotal != null && i.lineTotal > 0) {
+          sub = round2(i.lineTotal);
+          if (weightKg != null && baseCost <= 0) {
+            baseCost = round2(sub / weightKg);
+          }
+        } else {
+          sub = round2(qty * baseCost);
+        }
+      } else {
+        sub = i.lineTotal != null && i.lineTotal > 0 ? round2(i.lineTotal) : round2(qty * baseCost);
+      }
+      return { raw: i, isPiece, qty, weightKg, baseCost, sub };
+    });
+
+    const itemsSubtotal = rawComputed.reduce((sum, r) => sum + r.sub, 0);
+    const totalQty = rawComputed.reduce((sum, r) => sum + r.qty, 0);
     const resolvedExtraCosts = round2(extraCosts ?? 0);
     const total = round2(itemsSubtotal + resolvedExtraCosts);
 
@@ -158,20 +185,20 @@ router.post('/', async (req: Request, res: Response) => {
     }
 
     // Calcular costo real unitario (landed cost) prorrateando extraCosts
-    const computedItems = items.map((i) => {
-      const qty = round3(i.quantity);
-      const baseCost = round2(i.unitCost);
-      const sub = round2(qty * baseCost);
+    const computedItems = rawComputed.map((entry) => {
+      const { raw, isPiece, qty, weightKg, baseCost, sub } = entry;
+      const denom = isPiece && weightKg != null ? weightKg : qty;
       let effectiveCost = baseCost;
-      if (resolvedExtraCosts > 0 && qty > 0) {
+      if (resolvedExtraCosts > 0 && denom > 0) {
         if (extraCostsSplitMode === 'PROPORTIONAL' && itemsSubtotal > 0) {
           const extraForLine = resolvedExtraCosts * (sub / itemsSubtotal);
-          effectiveCost = round2(baseCost + extraForLine / qty);
+          effectiveCost = round2(baseCost + extraForLine / denom);
         } else if (totalQty > 0) {
-          effectiveCost = round2(baseCost + resolvedExtraCosts / totalQty);
+          const extraForLine = resolvedExtraCosts * (qty / totalQty);
+          effectiveCost = round2(baseCost + extraForLine / denom);
         }
       }
-      return { raw: i, qty, baseCost, sub, effectiveCost };
+      return { raw, isPiece, qty, weightKg, baseCost, sub, effectiveCost };
     });
 
     const purchase = await prisma.$transaction(async (tx) => {
@@ -179,6 +206,7 @@ router.post('/', async (req: Request, res: Response) => {
         productId: string;
         qty: number;
         unit: string;
+        weightKg: number | null;
         baseCost: number;
         effectiveCost: number;
         sub: number;
@@ -189,7 +217,7 @@ router.post('/', async (req: Request, res: Response) => {
       const updatedProductIds: string[] = [];
 
       for (const entry of computedItems) {
-        const { raw, qty, baseCost, sub, effectiveCost } = entry;
+        const { raw, isPiece, qty, weightKg, baseCost, sub, effectiveCost } = entry;
         let productId = raw.productId;
         let unit: string = raw.unit ?? 'u';
 
@@ -223,17 +251,28 @@ router.post('/', async (req: Request, res: Response) => {
           unit = raw.unit || prev?.unit || 'u';
           const isFractional = unit !== 'u' && unit !== 'pz';
           let nextPrice: number | undefined = undefined;
-          if (recalculateSalePriceByMargin && prev && prev.costPrice && Number(prev.costPrice) > 0 && Number(prev.price) > 0) {
+          if (!isPiece && recalculateSalePriceByMargin && prev && prev.costPrice && Number(prev.costPrice) > 0 && Number(prev.price) > 0) {
             const ratio = Number(prev.price) / Number(prev.costPrice);
             nextPrice = round2(effectiveCost * ratio);
           }
+          const shouldUpdateCost = updateCostPrice && effectiveCost > 0;
+          const nextAvgPieceWeight = isPiece && weightKg != null && qty > 0 ? round3(weightKg / qty) : undefined;
+          const nextStockWeightUpdate =
+            isPiece && weightKg != null
+              ? prev?.stockWeightKg != null
+                ? { increment: weightKg }
+                : weightKg
+              : undefined;
+
           await tx.product.update({
             where: { id: productId },
             data: {
               stock: { increment: qty },
-              ...(updateCostPrice ? { costPrice: effectiveCost } : {}),
+              ...(shouldUpdateCost ? { costPrice: effectiveCost } : {}),
               ...(nextPrice !== undefined ? { price: nextPrice } : {}),
-              ...(raw.unit && raw.unit !== prev?.unit ? { unit, sellByWeight: isFractional } : {}),
+              ...(nextAvgPieceWeight !== undefined ? { estimatedPieceWeight: nextAvgPieceWeight } : {}),
+              ...(nextStockWeightUpdate !== undefined ? { stockWeightKg: nextStockWeightUpdate } : {}),
+              ...(!isPiece && raw.unit && raw.unit !== prev?.unit ? { unit, sellByWeight: isFractional } : {}),
               ...(raw.imageUrl !== undefined && raw.imageUrl ? { imageUrl: raw.imageUrl } : {}),
               ...(!prev?.defaultSupplierId ? { defaultSupplierId: supplierId } : {}),
             },
@@ -244,7 +283,8 @@ router.post('/', async (req: Request, res: Response) => {
         resolvedRows.push({
           productId: productId!,
           qty,
-          unit,
+          unit: isPiece ? 'pz' : unit,
+          weightKg,
           baseCost,
           effectiveCost,
           sub,
@@ -278,6 +318,7 @@ router.post('/', async (req: Request, res: Response) => {
               productId:         r.productId,
               quantity:          r.qty,
               unit:              r.unit,
+              weightKg:          r.weightKg,
               unitCost:          r.baseCost,
               effectiveUnitCost: r.effectiveCost,
               subtotal:          r.sub,

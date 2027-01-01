@@ -512,8 +512,10 @@ model Product {
   scalePlu         String?
   /// Modo dual: se pide por pieza/unidad y se cobra por peso real (ej: hormas/trozos de queso)
   sellByPieceVariableWeight Boolean  @default(false)
-  /// Peso promedio estimado por pieza en kg (ej: 1.000)
+  /// Peso promedio real por pieza en kg (actualizado desde Compras cuando se carga el peso total)
   estimatedPieceWeight      Decimal? @db.Decimal(10, 3)
+  /// Stock acumulado en kg para piezas pesables cuando se cargó el peso en Compras (control de merma)
+  stockWeightKg             Decimal? @db.Decimal(12, 3)
   /// Margen máximo superior en gramos para mostrar cota máxima en Tienda Online (ej: 300)
   maxWeightMarginGrams      Int?
   /// Ubicación física dentro del local/depósito (ej: "Secos", "Cámara", "Camión")
@@ -741,6 +743,8 @@ model PurchaseItem {
   quantity          Decimal  @db.Decimal(12, 3)
   /// Unidad de medida al momento de la compra (u, kg, g, lt, ml, m, cm)
   unit              String   @default("u")
+  /// Peso total comprado en kg (opcional — para piezas pesables y doble verificación en depósito)
+  weightKg          Decimal? @db.Decimal(12, 3)
   /// Precio de costo unitario base (sin gastos extra)
   unitCost          Decimal  @db.Decimal(12, 2)
   /// Costo real unitario puesto en local (con prorrateo de envío/gastos extra)
