@@ -45,6 +45,11 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `fix(pwa): eliminar recarga automática sorpresa del Service Worker y mostrar aviso discreto "Actualizar"` (15:58) — Sin interrupciones tras nuevos deploys
+- **Service Worker (`apps/web/src/sw.ts`):** cambiado `skipWaiting` a `false` para que las nuevas versiones queden en espera hasta que el usuario confirme (vía `SKIP_WAITING`), evitando recargas inesperadas en medio del trabajo.
+- **PWA Context (`apps/web/src/context/PwaContext.tsx`):** eliminado el `window.location.reload()` automático en `controllerchange`; cuando se detecta una nueva versión instalada, muestra un toast discreto **"Hay una nueva versión disponible"** con botón **"Actualizar"** y solo recarga cuando el usuario lo toca.
+- **Archivos:** `apps/web/src/sw.ts`, `apps/web/src/context/PwaContext.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito): desplazamiento suave MarqueeText y badges sin corte en productos de Hoja de Ruta y Verificación` (15:50) — Textos largos legibles sin partir badges
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
   - Aplicado `MarqueeText` al nombre de cada producto en **Hoja de Ruta** y **Verificación** (si no entra en mobile se desplaza suavemente en vez de cortarse).

@@ -42,7 +42,7 @@ const safeDefaultCache = defaultCache.map((entry) => ({
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  skipWaiting: true,
+  skipWaiting: false,
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: safeDefaultCache,
