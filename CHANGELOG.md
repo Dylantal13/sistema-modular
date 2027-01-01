@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `style(deposito): desplazamiento suave MarqueeText y badges sin corte en productos de Hoja de Ruta y Verificación` (15:50) — Textos largos legibles sin partir badges
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Aplicado `MarqueeText` al nombre de cada producto en **Hoja de Ruta** y **Verificación** (si no entra en mobile se desplaza suavemente en vez de cortarse).
+  - Separados los badges de peso (`15 kg`, `Sin pesar`, `OK`) y empleado en una segunda fila con `whitespace-nowrap` para que nunca se partan en dos renglones.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `CHANGELOG.md`.
+
 ### `style(deposito): jerarquía visual con "Pedido N°" y productos tabeados con línea guía en Hoja de Ruta y Verificación` (15:40) — Lectura clara en mobile
 - **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
   - Reemplazado `#001` por badge destacado **`Pedido N° 001`** (evita confusiones con `Hoja #N`), con cliente y total de mayor peso visual.

@@ -12,6 +12,7 @@ import { CustomSelect } from '@/components/ui/CustomSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRealtime } from '@/context/RealtimeContext';
 import { DecimalInput } from '@/components/ui/DecimalInput';
+import { MarqueeText } from '@/components/ui/MarqueeText';
 
 interface LoadSheetItem {
   index: number;
@@ -1689,50 +1690,55 @@ export default function RouteLogisticsModal({
                                       : 'hover:bg-white/[0.03] text-ivory'
                                 }`}
                               >
-                                <span className="inline-flex items-start gap-2 min-w-0">
+                                <span className="flex-1 inline-flex items-start gap-2 min-w-0">
                                   {itemDone ? (
                                     <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                                   ) : (
                                     <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0 mt-0.5" />
                                   )}
-                                  <span className="min-w-0 text-xs sm:text-[13px] leading-snug">
-                                    <span className="font-bold break-words">{it.name}</span>
-                                    <span className="ml-1.5 text-[11px] text-ivory/65 tabular-nums">
-                                      {it.isWeighable
-                                        ? `Solic.: ${it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}`
-                                        : `${it.quantity} ${it.unit}`}
-                                    </span>
-                                    {it.isWeighable ? (
-                                      it.actualWeight != null && it.actualWeight > 0 ? (
-                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold tabular-nums">
-                                          Pesado: {it.actualWeight} {it.unit}
+                                  <span className="flex-1 min-w-0 space-y-1">
+                                    <MarqueeText
+                                      text={it.name}
+                                      className="block font-bold text-xs sm:text-[13px] leading-snug"
+                                    />
+                                    <span className="flex flex-wrap items-center gap-1.5">
+                                      <span className="text-[11px] text-ivory/65 tabular-nums whitespace-nowrap shrink-0">
+                                        {it.isWeighable
+                                          ? `Solic.: ${it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}`
+                                          : `${it.quantity} ${it.unit}`}
+                                      </span>
+                                      {it.isWeighable ? (
+                                        it.actualWeight != null && it.actualWeight > 0 ? (
+                                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold tabular-nums whitespace-nowrap shrink-0">
+                                            Pesado: {it.actualWeight} {it.unit}
+                                          </span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold whitespace-nowrap shrink-0">
+                                            Sin pesar
+                                          </span>
+                                        )
+                                      ) : it.prepared ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold whitespace-nowrap shrink-0">
+                                          OK
                                         </span>
                                       ) : (
-                                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
-                                          Sin pesar
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold whitespace-nowrap shrink-0">
+                                          Pendiente
                                         </span>
-                                      )
-                                    ) : it.prepared ? (
-                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold">
-                                        OK
-                                      </span>
-                                    ) : (
-                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
-                                        Pendiente
-                                      </span>
-                                    )}
-                                    {isAdmin && it.isWeighable && it.weighedByName && (
-                                      <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
-                                        <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                                        {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
-                                      </span>
-                                    )}
-                                    {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
-                                      <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
-                                        <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                                        {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
-                                      </span>
-                                    )}
+                                      )}
+                                      {isAdmin && it.isWeighable && it.weighedByName && (
+                                        <span className="text-[10px] text-sky-400 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                                          <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                          {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                                        </span>
+                                      )}
+                                      {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
+                                        <span className="text-[10px] text-sky-400 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                                          <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                          {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                        </span>
+                                      )}
+                                    </span>
                                   </span>
                                 </span>
                                 <span className="text-xs sm:text-[13px] tabular-nums font-bold text-ivory shrink-0">
@@ -2276,37 +2282,42 @@ export default function RouteLogisticsModal({
                                     : 'hover:bg-white/[0.03] text-ivory'
                               }`}
                             >
-                              <span className="inline-flex items-start gap-2 min-w-0">
+                              <span className="flex-1 inline-flex items-start gap-2 min-w-0">
                                 {itemDone ? (
                                   <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                                 ) : (
                                   <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0 mt-0.5" />
                                 )}
-                                <span className="min-w-0 text-xs sm:text-[13px] leading-snug">
-                                  <span className="font-bold break-words">
-                                    {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
-                                  </span>
-                                  {it.isWeighable && (
-                                    it.actualWeight != null ? (
-                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular-nums">
-                                        {it.actualWeight} {it.unit}
-                                      </span>
-                                    ) : (
-                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400">
-                                        Sin pesar
-                                      </span>
-                                    )
-                                  )}
-                                  {isAdmin && it.isWeighable && it.weighedByName && (
-                                    <span className="block sm:inline sm:ml-1.5 mt-0.5 sm:mt-0 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
-                                      <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                                      {it.weighedByName}
-                                    </span>
-                                  )}
-                                  {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
-                                    <span className="block sm:inline sm:ml-1.5 mt-0.5 sm:mt-0 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
-                                      <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                                      {it.preparedByName}
+                                <span className="flex-1 min-w-0 space-y-1">
+                                  <MarqueeText
+                                    text={`${it.quantity} ${it.sellByPieceVariableWeight ? 'pz' : it.unit} · ${it.name}`}
+                                    className="block font-bold text-xs sm:text-[13px] leading-snug"
+                                  />
+                                  {(it.isWeighable || (isAdmin && (it.weighedByName || (it.prepared && it.preparedByName)))) && (
+                                    <span className="flex flex-wrap items-center gap-1.5">
+                                      {it.isWeighable && (
+                                        it.actualWeight != null ? (
+                                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular-nums whitespace-nowrap shrink-0">
+                                            {it.actualWeight} {it.unit}
+                                          </span>
+                                        ) : (
+                                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400 whitespace-nowrap shrink-0">
+                                            Sin pesar
+                                          </span>
+                                        )
+                                      )}
+                                      {isAdmin && it.isWeighable && it.weighedByName && (
+                                        <span className="text-[10px] text-sky-400 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                                          <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                          {it.weighedByName}
+                                        </span>
+                                      )}
+                                      {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
+                                        <span className="text-[10px] text-sky-400 inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
+                                          <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                          {it.preparedByName}
+                                        </span>
+                                      )}
                                     </span>
                                   )}
                                 </span>
