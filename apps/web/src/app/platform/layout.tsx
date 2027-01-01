@@ -18,8 +18,12 @@ import {
   ChevronRight,
   Menu,
   X,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { PlatformAuthProvider, usePlatformAuth } from '@/context/PlatformAuthContext';
+import { useTheme } from '@/context/ThemeContext';
+import FullscreenToggleButton from '@/components/ui/FullscreenToggleButton';
 
 const NAV_ITEMS = [
   { href: '/platform/dashboard', label: 'Panel General', icon: LayoutDashboard },
@@ -42,6 +46,7 @@ export default function PlatformRootLayout({ children }: { children: ReactNode }
 
 function PlatformLayoutInner({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, isLoading, logout } = usePlatformAuth();
+  const { theme, toggleTheme } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -175,6 +180,16 @@ function PlatformLayoutInner({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <FullscreenToggleButton />
+            <button
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-1.5 sm:p-2 text-ivory/55 hover:text-gold hover:bg-white/5 rounded-xl transition-all active:scale-90 flex-shrink-0"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               Sistema Online

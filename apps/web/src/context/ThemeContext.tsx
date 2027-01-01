@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { flushSync } from 'react-dom';
 import { reapplySavedThemeAccent } from '@/lib/theme-accent';
-import { isTenantLightModeAllowed } from '@/lib/theme-scope';
+import { isTenantLightModeAllowed, isTenantAccentAllowed } from '@/lib/theme-scope';
 
 type Theme = 'dark' | 'light';
 
@@ -28,7 +28,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme(saved);
     const allowLight = isTenantLightModeAllowed(pathname);
     document.documentElement.classList.toggle('light', allowLight && saved === 'light');
-    if (allowLight) {
+    if (isTenantAccentAllowed(pathname)) {
       reapplySavedThemeAccent();
     }
   }, [pathname]);
@@ -43,7 +43,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       });
       localStorage.setItem('theme', next);
       document.documentElement.classList.toggle('light', allowLight && next === 'light');
-      if (allowLight) {
+      if (isTenantAccentAllowed(pathname)) {
         reapplySavedThemeAccent();
       }
     };

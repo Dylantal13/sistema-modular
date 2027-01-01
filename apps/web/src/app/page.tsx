@@ -11,9 +11,11 @@ import {
   Radio, CreditCard, ClipboardList, RotateCcw,
   Menu, X, Printer, QrCode, UtensilsCrossed, Store,
   Percent, Bell, Building2, Globe, UserCheck, BookOpen,
-  ScanLine, FileSpreadsheet, Search, Route, Layers,
+  ScanLine, FileSpreadsheet, Search, Route, Layers, Sun, Moon,
 } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
+import FullscreenToggleButton from '@/components/ui/FullscreenToggleButton';
+import { useTheme } from '@/context/ThemeContext';
 
 const BankTransferModal = dynamic(() => import('@/components/billing/BankTransferModal'), { ssr: false });
 const CustomPlanBuilder = dynamic(() => import('@/components/billing/CustomPlanBuilder'), { ssr: false });
@@ -352,6 +354,7 @@ const fadeUp = {
 };
 
 export default function LandingPage() {
+  const { theme, toggleTheme } = useTheme();
   const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [livePricing, setLivePricing] = useState<PlatformPricingData>(DEFAULT_PRICING);
   const [activeModuleTab, setActiveModuleTab] = useState<number>(0);
@@ -415,10 +418,10 @@ export default function LandingPage() {
       : ['Facturación ARCA', 'Balanza / kg', 'Listas Excel / PDF', 'Compras y flete', 'Tienda Online', 'Cuenta corriente', 'Turnos'];
 
   return (
-    <div className="min-h-screen bg-[#080c14] text-ivory overflow-x-clip">
+    <div className="min-h-screen bg-navy text-ivory overflow-x-clip">
       {/* ═══ NAVBAR ═══ */}
       <header
-        className={`sticky top-0 z-50 bg-[#080c14]/85 backdrop-blur-md border-b border-white/10 transition-transform duration-300 ease-out ${
+        className={`sticky top-0 z-50 bg-navy-light/90 backdrop-blur-md border-b border-ivory/15 transition-transform duration-300 ease-out ${
           navVisible || mobileMenu ? 'translate-y-0' : '-translate-y-full'
         }`}
       >
@@ -427,13 +430,23 @@ export default function LandingPage() {
             <BrandLogo size="sm" showText />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8 text-xs font-medium text-ivory/60">
+          <nav className="hidden md:flex items-center gap-8 text-xs font-medium text-ivory/65">
             <a href="#modulos" className="hover:text-ivory transition-colors">Módulos</a>
             <a href="#planes" className="hover:text-ivory transition-colors">Planes</a>
             <a href="#faq" className="hover:text-ivory transition-colors">Preguntas</a>
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden md:flex items-center gap-2">
+            <FullscreenToggleButton />
+            <button
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 text-ivory/60 hover:text-gold hover:bg-white/5 rounded-xl transition-all active:scale-90"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <a
               href="#planes"
               className="text-xs font-medium text-ivory/65 hover:text-ivory transition-colors px-2 py-1.5"
@@ -451,6 +464,15 @@ export default function LandingPage() {
 
           <div className="md:hidden flex items-center gap-1">
             <button
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 rounded-xl text-ivory/70 hover:text-gold hover:bg-ivory/5"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
               onClick={() => setMobileMenu((v) => !v)}
               className="p-2 rounded-xl text-ivory/70 hover:text-ivory hover:bg-ivory/5"
               aria-label="Menú"
@@ -466,14 +488,14 @@ export default function LandingPage() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className="md:hidden border-t border-ivory/10 bg-navy-light overflow-hidden"
+              className="md:hidden border-t border-ivory/15 bg-navy-light overflow-hidden"
             >
               <div className="px-4 py-4 flex flex-col gap-2 text-sm">
                 <a href="#modulos" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Módulos</a>
                 <a href="#planes" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Planes</a>
                 <a href="#faq" onClick={() => setMobileMenu(false)} className="px-3 py-2 rounded-lg text-ivory/80 hover:bg-ivory/5">Preguntas</a>
-                <div className="grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-ivory/10">
-                  <a href="#planes" onClick={() => setMobileMenu(false)} className="text-center py-2.5 rounded-lg bg-ivory/5 text-ivory font-medium text-xs">Ver planes</a>
+                <div className="grid grid-cols-2 gap-2 pt-3 mt-1 border-t border-ivory/15">
+                  <a href="#planes" onClick={() => setMobileMenu(false)} className="text-center py-2.5 rounded-lg bg-white/5 border border-ivory/15 text-ivory font-medium text-xs">Ver planes</a>
                   <Link href="/login" className="text-center py-2.5 rounded-lg bg-gold text-navy font-bold text-xs">Ingresar</Link>
                 </div>
               </div>
@@ -483,14 +505,7 @@ export default function LandingPage() {
       </header>
 
       {/* ═══ HERO ═══ */}
-      <section
-        className="relative pt-10 pb-14 sm:pt-20 sm:pb-24 border-b border-white/10"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px)',
-          backgroundSize: '56px 56px',
-        }}
-      >
+      <section className="relative pt-10 pb-14 sm:pt-20 sm:pb-24 border-b border-ivory/15">
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mx-auto text-center">
             <motion.h1
@@ -541,7 +556,7 @@ export default function LandingPage() {
       </section>
 
       {/* ═══ PLANES DINÁMICOS (JUSTO DEBAJO DE LA PRESENTACIÓN — COMPETIMOS POR PRECIO) ═══ */}
-      <section id="planes" className="py-14 scroll-mt-14 bg-[#0b101b] border-y border-white/10">
+      <section id="planes" className="py-14 scroll-mt-14 bg-navy border-y border-ivory/15">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
             <div>
@@ -554,7 +569,7 @@ export default function LandingPage() {
             </div>
 
             {/* Billing toggle */}
-            <div className="inline-flex items-center p-1 rounded-lg bg-[#0e1422] border border-white/10 self-start md:self-auto shrink-0">
+            <div className="inline-flex items-center p-1 rounded-lg bg-navy-light border border-ivory/15 self-start md:self-auto shrink-0">
               {(['monthly', 'annual'] as const).map((period) => (
                 <button
                   key={period}
@@ -586,7 +601,7 @@ export default function LandingPage() {
 
           {/* Pestañas de rubro + Buscador inteligente de funcionalidades */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
-            <div className="inline-flex rounded-xl bg-[#0e1422] border border-white/10 p-1 self-start">
+            <div className="inline-flex rounded-xl bg-navy-light border border-ivory/15 p-1 self-start">
               <button
                 type="button"
                 onClick={() => setPricingAudience('GASTRONOMY')}
@@ -621,7 +636,7 @@ export default function LandingPage() {
                 value={featureQuery}
                 onChange={(e) => setFeatureQuery(e.target.value)}
                 placeholder="¿Qué necesitás? Ej: ARCA, balanza, WhatsApp, fiado, Excel..."
-                className="w-full bg-[#0e1422] border border-white/15 focus:border-gold/60 rounded-xl pl-10 pr-8 py-2 text-xs text-ivory placeholder-ivory/35 outline-none transition-colors"
+                className="w-full bg-navy-light border border-ivory/15 focus:border-gold rounded-xl pl-10 pr-8 py-2 text-xs text-ivory placeholder-ivory/40 outline-none transition-colors"
               />
               {featureQuery && (
                 <button
@@ -727,10 +742,10 @@ export default function LandingPage() {
                   transition={{ duration: 0.3, delay: idx * 0.04 }}
                   className={`relative rounded-xl p-4 flex flex-col justify-between transition-all ${
                     matched
-                      ? 'bg-[#10201c] border-2 border-emerald-400/75 shadow-lg shadow-emerald-500/10'
+                      ? 'bg-emerald-500/10 border-2 border-emerald-500/60 shadow-sm'
                       : featured
-                        ? 'bg-[#101829] border border-gold/70'
-                        : 'bg-[#0e1422] border border-white/10 hover:border-white/20'
+                        ? 'bg-navy-light border-2 border-gold shadow-sm'
+                        : 'bg-navy-light border border-ivory/15 hover:border-ivory/30 shadow-sm'
                   } ${dimmed ? 'opacity-45' : ''}`}
                 >
                   <div>
@@ -748,7 +763,7 @@ export default function LandingPage() {
                     </div>
                     <p className="text-[11px] leading-snug text-ivory/50 min-h-[30px]">{plan.description}</p>
 
-                    <div className="my-3 pb-3 border-b border-white/10">
+                    <div className="my-3 pb-3 border-b border-ivory/15">
                       <span className="text-2xl font-extrabold text-ivory tabular-nums">{fmtARS(price)}</span>
                       <span className="text-[11px] text-ivory/45"> / mes</span>
                       {billing === 'annual' && (
@@ -786,7 +801,7 @@ export default function LandingPage() {
                     className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                       featured || matched
                         ? 'bg-gold hover:bg-gold-light text-navy'
-                        : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory'
+                        : 'bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory'
                     }`}
                   >
                     Contratar {plan.name}
@@ -798,7 +813,7 @@ export default function LandingPage() {
           </div>
 
           {/* 5to Plan: Personalizado compacto en una franja */}
-          <div className="mt-3.5 rounded-xl bg-[#0e1422] border border-white/10 px-4 py-3 flex flex-col md:flex-row items-center justify-between gap-3">
+          <div className="mt-3.5 rounded-xl bg-navy-light border border-ivory/15 px-4 py-3 flex flex-col md:flex-row items-center justify-between gap-3 shadow-sm">
             <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-3 text-center md:text-left">
               <div className="inline-flex items-center justify-center md:justify-start gap-2 shrink-0">
                 <h3 className="text-sm font-bold text-ivory">Plan Personalizado</h3>
@@ -806,7 +821,7 @@ export default function LandingPage() {
                   Desde {fmtARS(customBasePrice)}/mes
                 </span>
               </div>
-              <span className="hidden md:inline text-white/15">·</span>
+              <span className="hidden md:inline text-ivory/25">·</span>
               <p className="text-xs text-ivory/55">
                 Elegí módulo por módulo (POS, Pedidos, ARCA, Mesas, WhatsApp y más) y pagá solo lo que usás.
               </p>
@@ -814,7 +829,7 @@ export default function LandingPage() {
             <button
               type="button"
               onClick={() => setShowCustomBuilder((v) => !v)}
-              className="px-3.5 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-ivory font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors"
+              className="px-3.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {showCustomBuilder ? 'Ocultar configurador' : 'Armar plan a medida'}
               <ArrowRight className="w-3.5 h-3.5 text-gold" />
@@ -905,13 +920,13 @@ export default function LandingPage() {
           {(() => {
             const currentGroup = MODULE_SECTIONS[activeModuleTab] ?? MODULE_SECTIONS[0];
             return (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-white/10 border border-white/10 rounded-2xl overflow-hidden">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-ivory/15 border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
                 {currentGroup.items.map((m, idx) => {
                   const isLastOdd = currentGroup.items.length % 2 === 1 && idx === currentGroup.items.length - 1;
                   return (
                     <div
                       key={m.title}
-                      className={`bg-[#0e1422] hover:bg-[#11192b] p-6 flex items-start gap-4 transition-colors ${isLastOdd ? 'md:col-span-2' : ''}`}
+                      className={`bg-navy-light hover:bg-white/5 p-6 flex items-start gap-4 transition-colors ${isLastOdd ? 'md:col-span-2' : ''}`}
                     >
                       <m.icon className="w-4 h-4 text-gold mt-1 flex-shrink-0" />
                       <div className="min-w-0">
@@ -1024,7 +1039,7 @@ export default function LandingPage() {
 
       {/* ═══ CTA FINAL (SOBRIO, SIN GLOWS DIFUSOS) ═══ */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-20">
-        <div className="rounded-2xl bg-[#0e1422] border border-white/10 px-6 py-10 sm:px-10 sm:py-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="rounded-2xl bg-navy-light border border-ivory/15 shadow-sm px-6 py-10 sm:px-10 sm:py-12 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="max-w-xl">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-ivory tracking-[-0.02em]">
               Ordená tu negocio hoy mismo
@@ -1044,16 +1059,16 @@ export default function LandingPage() {
               href={SALES_WA}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory font-semibold text-xs sm:text-sm transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory font-semibold text-xs sm:text-sm transition-colors"
             >
-              <MessageCircle className="w-4 h-4 text-emerald-400" /> WhatsApp
+              <MessageCircle className="w-4 h-4 text-emerald-500" /> WhatsApp
             </a>
           </div>
         </div>
       </section>
 
       {/* ═══ FOOTER ═══ */}
-      <footer className="border-t border-white/10 bg-[#080c14]">
+      <footer className="border-t border-ivory/15 bg-navy-light">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <Link href="/" className="text-base font-bold tracking-tight text-ivory hover:opacity-90 transition-opacity">

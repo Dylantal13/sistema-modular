@@ -56,8 +56,8 @@
   50% { background-position: 100% 50%; }
 }
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(239, 186, 52, 0.3); }
-  50% { box-shadow: 0 0 40px rgba(239, 186, 52, 0.6); }
+  0%, 100% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.3); }
+  50% { box-shadow: 0 0 40px rgba(99, 102, 241, 0.55); }
 }
 @keyframes spin-slow {
   from { transform: rotate(0deg); }
@@ -159,8 +159,8 @@
   }
   select option:checked,
   select option:hover {
-    background-color: rgba(239, 186, 52, 0.22);
-    color: #efba34;
+    background-color: rgba(99, 102, 241, 0.22);
+    color: #818cf8;
   }
   html.light select {
     color-scheme: light;
@@ -203,14 +203,14 @@ html.theme-transitioning *::after {
 }
 
 @layer base {
-  /* ── Dark theme (default) — Midnight Velvet + Champagne Gold ── */
+  /* ── Dark theme — Midnight Slate + Electric Indigo (Prisma POS) ── */
   :root {
     --color-navy:         10 13 20;
     --color-navy-light:   17 22 34;
     --color-navy-muted:   27 35 53;
-    --color-gold:         245 186 70;
-    --color-gold-dark:    196 134 26;
-    --color-gold-light:   253 216 128;
+    --color-gold:         99 102 241;   /* #6366F1 Indigo 500 — Modern POS brand accent */
+    --color-gold-dark:    79 70 229;    /* #4F46E5 Indigo 600 — Hover / pressed accent */
+    --color-gold-light:   129 140 248;  /* #818CF8 Indigo 400 — Highlight / glow */
     --color-maroon:       54 14 24;
     --color-maroon-light: 82 20 34;
     --color-ivory:        248 250 252;
@@ -258,7 +258,7 @@ html.theme-transitioning *::after {
     color: #0f172a;
   }
 
-  /* Primary accent buttons & badges: always crisp white text on darkened accent */
+  /* Primary accent buttons & badges: always crisp white text on Indigo accent (both Light & Dark) */
   html.light .bg-gold.text-navy,
   html.light .bg-gold.text-navy *,
   html.light .bg-gold-light.text-navy,
@@ -268,7 +268,17 @@ html.theme-transitioning *::after {
   html.light .hover\:bg-gold.hover\:text-navy:hover,
   html.light .hover\:bg-gold.hover\:text-navy:hover *,
   html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy,
-  html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy * {
+  html.light .group:hover .group-hover\:bg-gold.group-hover\:text-navy *,
+  html:not(.light) .bg-gold.text-navy,
+  html:not(.light) .bg-gold.text-navy *,
+  html:not(.light) .bg-gold-light.text-navy,
+  html:not(.light) .bg-gold-light.text-navy *,
+  html:not(.light) .bg-gold-dark.text-navy,
+  html:not(.light) .bg-gold-dark.text-navy *,
+  html:not(.light) .hover\:bg-gold.hover\:text-navy:hover,
+  html:not(.light) .hover\:bg-gold.hover\:text-navy:hover *,
+  html:not(.light) .group:hover .group-hover\:bg-gold.group-hover\:text-navy,
+  html:not(.light) .group:hover .group-hover\:bg-gold.group-hover\:text-navy * {
     color: #ffffff !important;
   }
   html.light .bg-gold\/8,

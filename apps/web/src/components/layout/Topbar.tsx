@@ -9,6 +9,7 @@ import NotificationsDropdown from './NotificationsDropdown';
 import ConnectivityIndicator from './ConnectivityIndicator';
 import PinSwitchModal from './PinSwitchModal';
 import PinClockModal from '@/components/hr/PinClockModal';
+import FullscreenToggleButton from '@/components/ui/FullscreenToggleButton';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useUndoRedo } from '@/context/UndoRedoContext';
@@ -105,6 +106,9 @@ export default function Topbar({ onMenuToggle }: TopbarProps) {
             </Link>
           );
         })()}
+        {/* Pantalla completa global (solo PC y tablets) */}
+        <FullscreenToggleButton />
+
         {/* Theme toggle con transición circular expansiva */}
         <button
           onClick={(e) => toggleTheme(e)}

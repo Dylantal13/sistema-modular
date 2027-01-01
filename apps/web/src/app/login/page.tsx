@@ -3,13 +3,16 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, AlertCircle, Hash, UtensilsCrossed, Wrench, Scissors, Store, Sun, Moon } from 'lucide-react';
 import BrandLogo from '@/components/ui/BrandLogo';
+import FullscreenToggleButton from '@/components/ui/FullscreenToggleButton';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import { PwaInstallButton } from '@/components/pwa/PwaInstallButton';
 
 export default function LoginPage() {
   const { login, pinLogin, demoLogin, isAuthenticated } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [demoLoading, setDemoLoading] = useState<string | null>(null);
   const router = useRouter();
 
@@ -137,27 +140,32 @@ export default function LoginPage() {
   };
 
   return (
-    <div
-      className="min-h-screen bg-[#080c14] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden"
-      style={{
-        backgroundImage:
-          'linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px)',
-        backgroundSize: '48px 48px',
-      }}
-    >
+    <div className="min-h-screen bg-navy flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       <div className="relative w-full max-w-4xl space-y-4">
         <div className="flex items-center justify-between">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-ivory/55 hover:text-ivory transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-ivory/60 hover:text-ivory transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Volver al inicio
           </Link>
+          <div className="flex items-center gap-1.5">
+            <FullscreenToggleButton />
+            <button
+              type="button"
+              onClick={(e) => toggleTheme(e)}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 text-ivory/60 hover:text-gold hover:bg-white/5 rounded-xl transition-all active:scale-90"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
 
         {/* Contenedor único dividido al medio — estética sobria y precisa */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-[#0e1422] border border-white/10 shadow-2xl shadow-black/60 overflow-hidden animate-scale-in">
+        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-navy-light border border-ivory/15 shadow-xl overflow-hidden animate-scale-in">
           {/* Columna izquierda: Acceso de clientes */}
           <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between">
             <div>
@@ -170,7 +178,7 @@ export default function LoginPage() {
               </div>
 
               {/* Mode tabs con indicador de línea fina */}
-              <div className="flex border-b border-white/10 mb-5 gap-5">
+              <div className="flex border-b border-ivory/15 mb-5 gap-5">
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('email')}
@@ -211,13 +219,13 @@ export default function LoginPage() {
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Código del comercio</label>
                       <input type="text" value={form.tenantSlug} onChange={(e) => setForm((f) => ({ ...f, tenantSlug: e.target.value }))}
                         placeholder="mi-comercio" required
-                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
+                        className="w-full bg-navy border border-ivory/15 text-ivory placeholder-ivory/35 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold transition-colors" />
                     </div>
                     <div>
                       <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Email</label>
                       <input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                         placeholder="usuario@comercio.com" required
-                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
+                        className="w-full bg-navy border border-ivory/15 text-ivory placeholder-ivory/35 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold transition-colors" />
                     </div>
                   </div>
                   <div>
@@ -226,7 +234,7 @@ export default function LoginPage() {
                       <input type={showPassword ? 'text' : 'password'} value={form.password}
                         onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
                         placeholder="••••••••" required
-                        className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/20 text-sm rounded-lg px-3 py-2.5 pr-10 outline-none focus:border-gold/70 transition-colors" />
+                        className="w-full bg-navy border border-ivory/15 text-ivory placeholder-ivory/35 text-sm rounded-lg px-3 py-2.5 pr-10 outline-none focus:border-gold transition-colors" />
                       <button type="button" onClick={() => setShowPassword((v) => !v)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ivory/35 hover:text-ivory transition-colors">
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -262,7 +270,7 @@ export default function LoginPage() {
                     <label className="block text-[11px] font-medium text-ivory/55 mb-1.5">Código del comercio</label>
                     <input type="text" value={pinSlug} onChange={(e) => setPinSlug(e.target.value)}
                       placeholder="mi-comercio"
-                      className="w-full bg-[#090d16] border border-white/10 text-ivory placeholder-ivory/25 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold/70 transition-colors" />
+                      className="w-full bg-navy border border-ivory/15 text-ivory placeholder-ivory/35 text-sm rounded-lg px-3 py-2.5 outline-none focus:border-gold transition-colors" />
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-ivory/55 mb-3 text-center">PIN de 4 dígitos</label>
@@ -277,7 +285,7 @@ export default function LoginPage() {
                           value={pin[idx] ?? ''}
                           onChange={(e) => handlePinDigit(idx, e.target.value)}
                           onKeyDown={(e) => handlePinKeyDown(idx, e)}
-                          className="w-12 h-12 text-center text-xl font-bold bg-[#090d16] border border-white/10 text-ivory rounded-lg outline-none focus:border-gold/70 transition-colors"
+                          className="w-12 h-12 text-center text-xl font-bold bg-navy border border-ivory/15 text-ivory rounded-lg outline-none focus:border-gold transition-colors"
                         />
                       ))}
                     </div>
@@ -292,13 +300,13 @@ export default function LoginPage() {
               )}
             </div>
 
-            <div className="mt-5 pt-4 border-t border-white/10">
+            <div className="mt-5 pt-4 border-t border-ivory/15">
               <PwaInstallButton variant="login" />
             </div>
           </div>
 
-          {/* Columna derecha: Cuentas de prueba sobre superficie más oscura, sin glows ni cajas doradas */}
-          <div className="lg:col-span-5 bg-[#0a0f1a] border-t lg:border-t-0 lg:border-l border-white/10 p-6 sm:p-8 flex flex-col justify-between gap-6">
+          {/* Columna derecha: Cuentas de prueba */}
+          <div className="lg:col-span-5 bg-navy/60 border-t lg:border-t-0 lg:border-l border-ivory/15 p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div className="space-y-5">
               <div>
                 <h2 className="text-sm font-bold text-ivory tracking-tight">
@@ -315,7 +323,7 @@ export default function LoginPage() {
                 </div>
               )}
 
-              <div className="divide-y divide-white/10 border-y border-white/10">
+              <div className="divide-y divide-ivory/15 border-y border-ivory/15">
                 {([
                   { profile: 'GASTRONOMY',  label: 'Gastronomía',                 sub: 'Carta QR, Mesas, KDS y POS (Plan Pro)', icon: UtensilsCrossed },
                   { profile: 'RETAIL',      label: 'Comercio y Servicios',        sub: 'Stock, Tienda Online, Turnos y POS (Plan Pro)', icon: Wrench },
@@ -360,7 +368,7 @@ export default function LoginPage() {
               </p>
               <Link
                 href="/#planes"
-                className="w-full inline-flex items-center justify-between py-2.5 px-3.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-ivory text-xs font-semibold transition-colors"
+                className="w-full inline-flex items-center justify-between py-2.5 px-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory text-xs font-semibold transition-colors"
               >
                 <span>Ver planes y precios</span>
                 <ArrowRight className="w-3.5 h-3.5 text-gold" />
