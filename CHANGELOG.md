@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `style(billing): ocultar tarjetas KPI en mobile para ir directo al Historial de ventas` (16:05) — Vista mobile de Facturación ARCA más limpia
+- **Facturación ARCA (`apps/web/src/app/(dashboard)/billing/page.tsx`):** ocultadas en mobile (`hidden md:grid md:grid-cols-3`) las 3 tarjetas KPI (`Facturadas`, `Sin facturar`, `Total página`), dejándolas visibles solo en escritorio.
+- **Archivos:** `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pwa): eliminar recarga automática sorpresa del Service Worker y mostrar aviso discreto "Actualizar"` (15:58) — Sin interrupciones tras nuevos deploys
 - **Service Worker (`apps/web/src/sw.ts`):** cambiado `skipWaiting` a `false` para que las nuevas versiones queden en espera hasta que el usuario confirme (vía `SKIP_WAITING`), evitando recargas inesperadas en medio del trabajo.
 - **PWA Context (`apps/web/src/context/PwaContext.tsx`):** eliminado el `window.location.reload()` automático en `controllerchange`; cuando se detecta una nueva versión instalada, muestra un toast discreto **"Hay una nueva versión disponible"** con botón **"Actualizar"** y solo recarga cuando el usuario lo toca.

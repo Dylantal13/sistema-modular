@@ -1414,7 +1414,7 @@ export default function BillingPage() {
 
       {/* ── Summary cards ───────────────────────────────────────── */}
       {!isLoading && sales.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        <div className="hidden md:grid md:grid-cols-3 gap-4">
           <div className="bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
             <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-sm shrink-0">
               <CheckCircle2 className="w-4 h-4" />
@@ -1433,7 +1433,7 @@ export default function BillingPage() {
               <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums truncate">{pending}</p>
             </div>
           </div>
-          <div className="sm:col-span-2 lg:col-span-1 bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
+          <div className="bg-navy-light border border-ivory/15 rounded-2xl p-4 flex items-center gap-3 shadow-sm min-w-0">
             <div className="p-2.5 bg-indigo-600 text-white rounded-xl shadow-sm shrink-0">
               <FileText className="w-4 h-4" />
             </div>
