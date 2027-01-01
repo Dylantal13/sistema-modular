@@ -1,6 +1,6 @@
 'use client';
 
-export const DEFAULT_THEME_ACCENT = '#f5ba46';
+export const DEFAULT_THEME_ACCENT = '#6366f1';
 export const TENANT_THEME_ROOT_ID = 'tenant-dashboard-root';
 const STORAGE_KEY = 'sm_theme_accent_v1';
 

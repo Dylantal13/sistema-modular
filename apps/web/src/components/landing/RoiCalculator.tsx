@@ -177,7 +177,7 @@ function SliderInput({
             [&::-moz-range-thumb]:border-0
             [&::-moz-range-thumb]:cursor-pointer"
           style={{
-            background: `linear-gradient(to right, var(--color-gold, #efba34) 0%, var(--color-gold, #efba34) ${percentage}%, rgba(255,255,255,0.1) ${percentage}%, rgba(255,255,255,0.1) 100%)`,
+            background: `linear-gradient(to right, rgb(var(--color-gold)) 0%, rgb(var(--color-gold)) ${percentage}%, rgb(var(--color-ivory) / 0.15) ${percentage}%, rgb(var(--color-ivory) / 0.15) 100%)`,
           }}
         />
       </div>

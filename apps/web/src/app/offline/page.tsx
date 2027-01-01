@@ -98,7 +98,7 @@ export default function OfflinePage() {
           font-weight: 700;
           letter-spacing: 0.14em;
           text-transform: uppercase;
-          color: #f5ba46;
+          color: #818cf8;
         }
         .offline-status-pill {
           display: inline-flex;
@@ -134,8 +134,8 @@ export default function OfflinePage() {
         }
         .offline-tip {
           border-radius: 16px;
-          border: 1px solid rgba(245, 186, 70, 0.28);
-          background: rgba(245, 186, 70, 0.08);
+          border: 1px solid rgba(99, 102, 241, 0.35);
+          background: rgba(99, 102, 241, 0.12);
           padding: 14px 16px;
           display: flex;
           align-items: flex-start;
@@ -144,7 +144,7 @@ export default function OfflinePage() {
         .offline-tip-icon {
           width: 20px;
           height: 20px;
-          color: #f5ba46;
+          color: #818cf8;
           flex-shrink: 0;
           margin-top: 2px;
         }
@@ -159,7 +159,7 @@ export default function OfflinePage() {
         .offline-tip-title {
           margin: 0;
           font-weight: 700;
-          color: #fcd34d;
+          color: #a5b4fc;
           font-size: 13px;
         }
         .offline-tip-text {
@@ -176,8 +176,8 @@ export default function OfflinePage() {
           height: 44px;
           border-radius: 12px;
           border: none;
-          background: #f5ba46;
-          color: #090d16;
+          background: #6366f1;
+          color: #ffffff;
           font-size: 14px;
           font-weight: 700;
           cursor: pointer;

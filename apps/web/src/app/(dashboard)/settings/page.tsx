@@ -31,7 +31,6 @@ import TenantBackupCard from '@/components/settings/TenantBackupCard';
 import WalletsCard from '@/components/settings/WalletsCard';
 import PricingRulesCard from '@/components/settings/PricingRulesCard';
 import DeliveryConfigCard from '@/components/settings/DeliveryConfigCard';
-import ThemeColorsCard from '@/components/settings/ThemeColorsCard';
 import LinkedDevicesCard from '@/components/settings/LinkedDevicesCard';
 import HardwareOperationsCard from '@/components/settings/HardwareOperationsCard';
 import LoyaltySettingsCard from '@/components/settings/LoyaltySettingsCard';

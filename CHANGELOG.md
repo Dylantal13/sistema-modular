@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-01
 
+### `feat(landing,theme): paleta Índigo oficial unificada al iniciar sesión, visor de capturas adaptado a Modo Claro/Oscuro y 7 capturas nuevas del software` (16:45) — Landing y panel 100% unificados
+- **Paleta oficial unificada (`apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/offline/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/components/landing/RoiCalculator.tsx`):**
+  - Eliminado el override heredado de `tenant.themeAccentColor` en `DashboardShell` y el import sobrante de `ThemeColorsCard` en Configuración para que todos los comercios usen la paleta oficial de Prisma POS (Índigo `#4F46E5` en Claro e Índigo Eléctrico `#6366F1` en Oscuro).
+  - Actualizado `DEFAULT_THEME_ACCENT` y fallbacks viejos de dorado (`#f5ba46` / `#efba34`) a Índigo (`#6366f1`).
+- **Visor de capturas y nuevas fotos (`apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `apps/web/public/screenshots/*.png`):**
+  - Reemplazados los fondos oscuros hardcodeados de la barra superior, botón **`Ampliar`**, marco y lightbox por tokens del tema (`bg-navy-light`, `bg-navy`, `border-ivory/15`, `text-ivory`) para contraste nítido en Claro y Oscuro.
+  - Reemplazadas las 7 capturas de `public/screenshots/` con capturas frescas en Modo Claro tomadas de las cuentas demo (Panel Principal, Punto de Venta, Carta Digital QR, Mesas y Salón, Inventario, Turnos y **Facturación ARCA**).
+- **Archivos:** `apps/web/src/components/layout/DashboardShell.tsx`, `apps/web/src/lib/theme-accent.ts`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/app/offline/page.tsx`, `apps/web/src/app/tienda/[slug]/page.tsx`, `apps/web/src/components/landing/RoiCalculator.tsx`, `apps/web/src/components/landing/ScreenshotsShowcase.tsx`, `apps/web/public/screenshots/*.png`, `CHANGELOG.md`.
+
 ### `feat(ui,theme): botón global de Pantalla Completa (PC/tablets), Modo Claro global con selector persistente e Índigo Eléctrico en Modo Oscuro` (16:30) — Identidad unificada POS y pantalla completa global
 - **Pantalla completa (`apps/web/src/components/ui/FullscreenToggleButton.tsx`):** nuevo componente reutilizable conectado a la Fullscreen API (`Maximize2`/`Minimize2`, sincronizado con `fullscreenchange`), visible **solo en PC y tablets** (`hidden md:inline-flex` + exclusión por puntero táctil/lado menor `< 600px` para nunca aparecer en teléfonos). Agregado a [Topbar.tsx](file:///d:/Github/sistema-modular/apps/web/src/components/layout/Topbar.tsx), [platform/layout.tsx](file:///d:/Github/sistema-modular/apps/web/src/app/platform/layout.tsx), [page.tsx](file:///d:/Github/sistema-modular/apps/web/src/app/page.tsx) y [login/page.tsx](file:///d:/Github/sistema-modular/apps/web/src/app/login/page.tsx).
 - **Tema global Claro/Oscuro e Índigo en Modo Oscuro (`apps/web/src/app/globals.css`, `apps/web/src/lib/theme-scope.ts`, `apps/web/src/context/ThemeContext.tsx`, `apps/web/src/app/layout.tsx`):**

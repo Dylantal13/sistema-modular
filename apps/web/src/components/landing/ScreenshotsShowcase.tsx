@@ -22,49 +22,49 @@ const SHOWCASE_ITEMS: ShowcaseItem[] = [
     label: 'Panel Principal',
     title: 'Dashboard general adaptado a tu rubro',
     description: 'Resumen diario de ventas, métricas clave, alertas y menú personalizable según el preset de tu negocio.',
-    src: '/screenshots/dashboard.png',
+    src: '/screenshots/dashboard.png?v=2',
   },
   {
     id: 'pos',
     label: 'Punto de Venta',
     title: 'POS táctil con stock en vivo y modo offline',
     description: 'Catálogo por rubro (Carta o Inventario), switch rápido Disponible/Agotado, promociones acumulables y cola fiscal ARCA.',
-    src: '/screenshots/pos.png',
+    src: '/screenshots/pos.png?v=2',
   },
   {
     id: 'carta',
     label: 'Carta Digital QR',
     title: 'Carta Digital QR con stock numérico por plato',
     description: 'Platos con fotos, etiquetas, contador de stock opcional (− / +), pausa en 1 toque y códigos QR por mesa o retiro.',
-    src: '/screenshots/carta.png',
+    src: '/screenshots/carta.png?v=2',
   },
   {
     id: 'mesas',
     label: 'Mesas y Salón',
     title: 'Mapa interactivo de Mesas y marchas a cocina',
     description: 'Salones configurables, estado en vivo por mesa, unión de mesas, división de cuenta y envío directo al KDS.',
-    src: '/screenshots/mesas.png',
+    src: '/screenshots/mesas.png?v=2',
   },
   {
     id: 'inventory',
     label: 'Inventario / Servicios',
     title: 'Control de stock, insumos internos o servicios',
     description: 'Se adapta automáticamente a Inventario para comercios o Catálogo de Servicios para peluquerías, estética y gimnasios.',
-    src: '/screenshots/inventory.png',
+    src: '/screenshots/inventory.png?v=2',
   },
   {
     id: 'turnos',
     label: 'Turnos y Agenda',
     title: 'Agenda visual diaria y semanal',
     description: 'Franjas horarias interactivas con clic directo para agendar servicios, duraciones y profesionales.',
-    src: '/screenshots/turnos.png',
+    src: '/screenshots/turnos.png?v=2',
   },
   {
-    id: 'abonos',
-    label: 'Abonos y Cuotas',
-    title: 'Planes recurrentes y control de asistencias',
-    description: 'Catálogo de planes reutilizables, alertas de vencimiento y check-in diario con límite de clases.',
-    src: '/screenshots/abonos.png',
+    id: 'billing',
+    label: 'Facturación ARCA',
+    title: 'Facturación electrónica ARCA, Proformas y Libro IVA',
+    description: 'Emití Facturas A/B/C individuales o en lote, proformas, remitos y exportá tu posición fiscal y Libro IVA.',
+    src: '/screenshots/abonos.png?v=2',
   },
 ];
 
@@ -147,7 +147,7 @@ export default function ScreenshotsShowcase() {
   return (
     <div className="mt-6 sm:mt-8 max-w-4xl mx-auto">
       {/* Selector de pantallas: barra horizontal de 1 sola fila con scroll táctil en mobile */}
-      <div className="flex items-center sm:justify-center gap-5 overflow-x-auto border-b border-white/10 mb-3 no-scrollbar px-1">
+      <div className="flex items-center sm:justify-center gap-5 overflow-x-auto border-b border-ivory/15 mb-3 no-scrollbar px-1">
         {SHOWCASE_ITEMS.map((item, idx) => {
           const active = idx === activeIdx;
           return (
@@ -171,15 +171,15 @@ export default function ScreenshotsShowcase() {
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="rounded-xl sm:rounded-2xl border border-white/10 bg-[#0e1422] shadow-2xl overflow-hidden"
+        className="rounded-xl sm:rounded-2xl border border-ivory/15 bg-navy-light shadow-xl overflow-hidden"
       >
         {/* Barra superior minimalista */}
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-white/10 bg-[#0a0f1a]">
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-ivory/15 bg-navy">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] font-medium text-ivory/80 truncate sm:hidden">
+            <span className="text-[11px] font-semibold text-ivory truncate sm:hidden">
               {current.label}
             </span>
-            <span className="hidden sm:inline text-[11px] font-mono text-ivory/50 truncate">
+            <span className="hidden sm:inline text-[11px] font-mono text-ivory/65 truncate">
               {SITE_DOMAIN} · {current.title}
             </span>
           </div>
@@ -189,7 +189,7 @@ export default function ScreenshotsShowcase() {
                 type="button"
                 onClick={goPrev}
                 aria-label="Anterior"
-                className="p-1 rounded-md bg-white/[0.04] border border-white/10 text-ivory/70"
+                className="p-1 rounded-md bg-navy-light border border-ivory/15 text-ivory/80 hover:text-ivory"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -197,7 +197,7 @@ export default function ScreenshotsShowcase() {
                 type="button"
                 onClick={goNext}
                 aria-label="Siguiente"
-                className="p-1 rounded-md bg-white/[0.04] border border-white/10 text-ivory/70"
+                className="p-1 rounded-md bg-navy-light border border-ivory/15 text-ivory/80 hover:text-ivory"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -205,9 +205,9 @@ export default function ScreenshotsShowcase() {
             <button
               type="button"
               onClick={() => openLightbox(activeIdx)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-ivory/80 hover:text-ivory text-[11px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-navy-light hover:bg-white/10 border border-ivory/20 text-ivory text-[11px] font-semibold transition-colors shadow-sm"
             >
-              <Maximize2 className="w-3 h-3" /> Ampliar
+              <Maximize2 className="w-3 h-3 text-gold" /> Ampliar
             </button>
           </div>
         </div>
@@ -215,7 +215,7 @@ export default function ScreenshotsShowcase() {
         {/* Clickable real screenshot */}
         <div
           onClick={() => openLightbox(activeIdx)}
-          className="relative group cursor-zoom-in bg-[#080c14] overflow-hidden aspect-[16/10] sm:max-h-[56vh]"
+          className="relative group cursor-zoom-in bg-navy overflow-hidden aspect-[16/10] sm:max-h-[56vh]"
         >
           <Image
             src={current.src}
@@ -278,10 +278,10 @@ export default function ScreenshotsShowcase() {
             className="fixed inset-0 z-[150] bg-black/90 backdrop-blur-md flex flex-col"
           >
             {/* Top controls bar */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-white/10 bg-navy/85">
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-ivory/15 bg-navy-light">
               <div className="min-w-0">
                 <p className="text-sm font-bold text-ivory truncate">{current.title}</p>
-                <p className="text-xs text-ivory/50 truncate hidden sm:block">{current.description}</p>
+                <p className="text-xs text-ivory/60 truncate hidden sm:block">{current.description}</p>
               </div>
 
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -290,7 +290,7 @@ export default function ScreenshotsShowcase() {
                   onClick={() => changeZoom(-0.35)}
                   disabled={zoom <= 1}
                   title="Alejar (-)"
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-ivory/80 disabled:opacity-30 transition-colors"
+                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 disabled:opacity-30 transition-colors"
                 >
                   <ZoomOut className="w-4 h-4" />
                 </button>
@@ -302,7 +302,7 @@ export default function ScreenshotsShowcase() {
                   onClick={() => changeZoom(0.35)}
                   disabled={zoom >= 3}
                   title="Acercar (+)"
-                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-ivory/80 disabled:opacity-30 transition-colors"
+                  className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 disabled:opacity-30 transition-colors"
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
@@ -311,17 +311,17 @@ export default function ScreenshotsShowcase() {
                     type="button"
                     onClick={resetZoom}
                     title="Restablecer zoom"
-                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-ivory/80 transition-colors"
+                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-ivory/80 transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
                 )}
-                <div className="w-px h-5 bg-white/15 mx-1" />
+                <div className="w-px h-5 bg-ivory/15 mx-1" />
                 <button
                   type="button"
                   onClick={() => setLightboxOpen(false)}
                   title="Cerrar (Esc)"
-                  className="p-2 rounded-xl bg-white/10 hover:bg-red-500/25 text-ivory hover:text-red-300 transition-colors"
+                  className="p-2 rounded-xl bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory hover:text-red-400 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

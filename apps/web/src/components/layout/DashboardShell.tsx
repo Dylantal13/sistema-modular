@@ -131,17 +131,10 @@ export default function DashboardShell({ children }: DashboardShellProps) {
     refreshSession();
   });
 
-  // Aplicar paleta de color personalizada exclusivamente sobre #tenant-dashboard-root
+  // Paleta oficial unificada de Prisma POS (Índigo en Claro y Oscuro): limpiar overrides heredados
   useEffect(() => {
-    const saved = getSavedThemeAccent();
-    if (tenant?.themeAccentColor) {
-      applyThemeAccentColor(tenant.themeAccentColor);
-    } else if (tenant && !tenant.themeAccentColor) {
-      applyThemeAccentColor(null);
-    } else if (saved) {
-      applyThemeAccentColor(saved);
-    }
-  }, [tenant?.themeAccentColor, tenant, isSimplifiedMode]);
+    applyThemeAccentColor(null);
+  }, [tenant?.id, isSimplifiedMode]);
 
   // Cierra el sidebar en mobile al cambiar de ruta y registra el módulo en el pool Keep-Alive (LRU acotado)
   useEffect(() => {

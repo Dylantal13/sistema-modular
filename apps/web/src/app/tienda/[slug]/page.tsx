@@ -650,7 +650,7 @@ export default function OnlineStorePage() {
   const isLight = theme === 'LIGHT';
   // Prioriza el color propio de la tienda (menuAccentColor), luego el del sistema (themeAccentColor), o índigo vibrante en Claro
   const rawTenantHex = data?.tenant.menuAccentColor || data?.tenant.themeAccentColor || null;
-  const accentHex = rawTenantHex || (isLight ? '#4f46e5' : '#f5ba46');
+  const accentHex = rawTenantHex || (isLight ? '#4f46e5' : '#6366f1');
   const accentTextHex = isHexDark(accentHex) ? '#ffffff' : '#0f172a';
   const primaryBtnStyle: React.CSSProperties = { backgroundColor: accentHex, color: accentTextHex };
   const accentStyle = useMemo(
