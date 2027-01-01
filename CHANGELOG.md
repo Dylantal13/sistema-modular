@@ -43,6 +43,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2027-01-01
+
+### `style(deposito,pedidos): formato compacto estilo hoja A4 en Verificación y Hoja de Ruta, botones centrados y tarjetas de Pedidos más limpias` (03:52) — Unificación visual A4 y tarjetas livianas
+- **Hojas de Depósito (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - Unificadas **Verificación** y **Hoja de Ruta** en el mismo formato compacto estilo **hoja A4 completable** que Pesables y No Pesables (letra chica, renglones finos con líneas divisorias y encabezado limpio).
+  - Centrados y hechos 100% responsivos los botones de acción en **Hoja de Ruta** (`Imprimir A4`, `Etiquetas`, `Subir hoja`, `Cerrar hoja`) en grilla 2×2 en mobile y centrados en desktop.
+- **Pedidos (`apps/web/src/app/(dashboard)/pedidos/page.tsx`):**
+  - Alivianadas las tarjetas de pedidos: fila 1 con `#Pedido` + Cliente + tiempo, fila 2 con 1 solo badge de estado principal + metadatos discretos de ruta/hoja/pago en texto limpio, y botón `Facturar ARCA` visible solo cuando el pedido ya está cobrado.
+- **Archivos:** `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ## 2026-12-31
 
 ### `style(billing): centrar texto del botón Herramientas manteniendo la flecha a la derecha` (16:05) — Alineación óptica del botón Herramientas

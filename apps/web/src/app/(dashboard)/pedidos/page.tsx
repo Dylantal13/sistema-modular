@@ -1819,131 +1819,119 @@ export default function MonitorPedidosPage() {
                           : 'border-ivory/12 hover:border-gold/35'
                     }`}
                   >
-                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                      {/* Izquierda: Identidad + Cliente + Entrega + Ítems */}
-                      <div className="flex-1 min-w-0 space-y-2.5">
-                        {/* Fila de badges */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {isAdminUser && (
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleSelectOrder(order.id)}
-                              aria-label={`Seleccionar pedido #${order.orderNumber}`}
-                              className="w-4 h-4 accent-gold rounded shrink-0 cursor-pointer"
-                            />
-                          )}
-                          <span className="text-sm font-extrabold text-gold tabular-nums">
-                            #{order.orderNumber}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
-                            order.status === 'DELIVERED' && !order.saleId
-                              ? 'bg-sky-500/15 text-sky-400 border-sky-500/35'
-                              : stMeta.cls
-                          }`}>
-                            {order.status === 'DELIVERED' && !order.saleId ? 'Entregado · Falta cobrar' : stMeta.label}
-                          </span>
-                          {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED') && (
-                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
-                              Hoja de Ruta emitida
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                      {/* Izquierda: Identidad limpia (sin sobrecarga de badges) */}
+                      <div className="flex-1 min-w-0 space-y-2">
+                        {/* Fila 1: Checkbox + #Pedido + Cliente + Tiempo */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isAdminUser && (
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectOrder(order.id)}
+                                aria-label={`Seleccionar pedido #${order.orderNumber}`}
+                                className="w-4 h-4 accent-gold rounded shrink-0 cursor-pointer"
+                              />
+                            )}
+                            <span className="text-sm font-extrabold text-gold tabular-nums shrink-0">
+                              #{order.orderNumber}
                             </span>
-                          )}
-                          {(order.routeName || (order.routeId && availableRoutes.find((r) => r.id === order.routeId)?.name)) && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold text-sky-400">
-                              <MapPin className="w-3 h-3 shrink-0" />
-                              {order.routeName || availableRoutes.find((r) => r.id === order.routeId)?.name}
+                            <span className="text-sm font-bold text-ivory truncate">
+                              {order.customerName || 'Cliente'}
                             </span>
-                          )}
-                          {order.depositBatch && (
-                            <span className="px-2 py-0.5 rounded-lg bg-gold/15 border border-gold/30 text-[11px] font-bold text-gold">
-                              Hoja #{order.depositBatch.batchNumber}
-                            </span>
-                          )}
-                          {order.driverCollectionReport && !order.saleId && (
-                            <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-[11px] font-bold text-indigo-300">
-                              Informado ({order.driverCollectionReport.reportedByName || 'Repartidor'}):{' '}
-                              {order.driverCollectionReport.mode === 'FULL'
-                                ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transferencia' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
-                                : order.driverCollectionReport.mode === 'PARTIAL'
-                                  ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
-                                  : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
-                                    ? 'Cta. Cte.'
-                                    : 'Sin cobrar'}
-                            </span>
-                          )}
-                          {order.depositBatch?.hasCompletedSheet && (
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenBatchSheet(order.depositBatch!.id)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[11px] font-bold text-emerald-400 transition-colors"
-                            >
-                              <FileText className="w-3 h-3 shrink-0" /> Ver hoja adjunta
-                            </button>
-                          )}
-                          {((isDelivery && deliveryEnabled) || (!isDelivery && pickupEnabled)) && (
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold ${
-                                isDelivery
-                                  ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
-                                  : 'bg-white/5 border-ivory/15 text-ivory/75'
-                              }`}
-                            >
-                              {isDelivery ? <Truck className="w-3 h-3" /> : <Store className="w-3 h-3" />}
-                              {isDelivery ? 'Envío a domicilio' : 'Retiro en local'}
-                            </span>
-                          )}
-                          {order.saleId ? (
-                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold text-emerald-300">
-                              ✓ Cobrado
-                            </span>
-                          ) : order.paymentMethod === 'MERCADOPAGO' ? (
-                            <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/35 text-[11px] font-bold text-sky-300">
-                              QR Mercado Pago
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
-                              Pago pendiente
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-1 text-[11px] text-ivory/45 ml-auto lg:ml-0">
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-ivory/45 shrink-0">
                             <Clock className="w-3 h-3" /> {minsAgo(order.createdAt)}
                           </span>
                         </div>
 
-                        {/* Cliente y dirección */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                          {order.customerName && (
-                            <span className="font-semibold text-ivory">{order.customerName}</span>
-                          )}
-                          {order.customerPhone && (
-                            <a
-                              href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-medium"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              {order.customerPhone}
-                            </a>
-                          )}
-                          {order.deliveryAddress && (
-                            <span className="inline-flex items-center gap-1.5 text-sky-300">
-                              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
-                              <span>
-                                {order.deliveryAddress}
-                                {order.deliveryZone ? ` (${order.deliveryZone})` : ''}
+                        {/* Fila 2: 1 solo estado principal + metadatos discretos en texto */}
+                        {(() => {
+                          const routeLabel = order.routeName || (order.routeId ? availableRoutes.find((r) => r.id === order.routeId)?.name : null);
+                          const routeReady = order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
+                          const mainBadge =
+                            order.status === 'DELIVERED' && !order.saleId
+                              ? { label: 'Entregado · Falta cobrar', cls: 'bg-sky-500/15 text-sky-400 border-sky-500/35' }
+                              : routeReady
+                                ? { label: 'Hoja de Ruta lista', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35' }
+                                : stMeta;
+                          return (
+                            <div className="flex items-center gap-x-2.5 gap-y-1 flex-wrap text-[11px]">
+                              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${mainBadge.cls}`}>
+                                {mainBadge.label}
                               </span>
+                              {routeLabel && (
+                                <span className="inline-flex items-center gap-1 text-ivory/65 font-semibold">
+                                  <MapPin className="w-3 h-3 text-sky-400 shrink-0" />
+                                  {routeLabel}
+                                  {order.depositBatch ? ` · Hoja #${order.depositBatch.batchNumber}` : ''}
+                                </span>
+                              )}
+                              {!routeLabel && order.depositBatch && (
+                                <span className="text-gold font-semibold">Hoja #{order.depositBatch.batchNumber}</span>
+                              )}
+                              <span className={`font-semibold ${order.saleId ? 'text-emerald-400' : 'text-amber-400'}`}>
+                                {order.saleId ? '· Cobrado' : '· Pago pendiente'}
+                              </span>
+                              {order.driverCollectionReport && !order.saleId && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-bold text-indigo-300">
+                                  Informado:{' '}
+                                  {order.driverCollectionReport.mode === 'FULL'
+                                    ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transf.' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
+                                    : order.driverCollectionReport.mode === 'PARTIAL'
+                                      ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
+                                      : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
+                                        ? 'Cta. Cte.'
+                                        : 'Sin cobrar'}
+                                </span>
+                              )}
+                              {order.depositBatch?.hasCompletedSheet && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleOpenBatchSheet(order.depositBatch!.id)}
+                                  className="inline-flex items-center gap-1 text-emerald-400 font-bold hover:underline"
+                                >
+                                  <FileText className="w-3 h-3 shrink-0" /> Ver hoja adjunta
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {/* Contacto y dirección (solo si hay) */}
+                        {(order.customerPhone || order.deliveryAddress) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/65">
+                            {order.customerPhone && (
                               <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.deliveryAddress, order.deliveryZone].filter(Boolean).join(', '))}`}
+                                href={`https://wa.me/${order.customerPhone.replace(/\D/g, '')}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[11px] font-bold text-gold hover:underline"
+                                className="inline-flex items-center gap-1 text-emerald-400 hover:underline font-medium"
                               >
-                                Ver en Maps →
+                                <MessageCircle className="w-3 h-3" />
+                                {order.customerPhone}
                               </a>
-                            </span>
-                          )}
-                        </div>
+                            )}
+                            {order.deliveryAddress && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-ivory/45 flex-shrink-0" />
+                                <span>
+                                  {order.deliveryAddress}
+                                  {order.deliveryZone ? ` (${order.deliveryZone})` : ''}
+                                </span>
+                                <a
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.deliveryAddress, order.deliveryZone].filter(Boolean).join(', '))}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-gold font-bold hover:underline ml-0.5"
+                                >
+                                  Maps →
+                                </a>
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                         {order.deliveryNotes && (
                           <p className="text-[11px] text-ivory/55">Referencia envío: {order.deliveryNotes}</p>
@@ -2145,31 +2133,15 @@ export default function MonitorPedidosPage() {
                               </button>
                             )}
 
-                            {isAdminUser && order.status !== 'CANCELLED' && (
-                              order.saleId ? (
-                                <Link
-                                  href={`/billing?saleId=${encodeURIComponent(order.saleId)}`}
-                                  title="Ir a Facturación ARCA para emitir o ver el comprobante de este pedido"
-                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
-                                >
-                                  <FileText className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="hidden sm:inline">Facturar en ARCA</span>
-                                </Link>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled
-                                  title={
-                                    hasUnweighedPieces
-                                      ? 'Falta pesar las piezas en Depósito y cobrar el pedido'
-                                      : 'Primero cobrá el pedido para poder facturarlo desde Facturación ARCA'
-                                  }
-                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 border border-gold/40 text-xs font-bold text-gold opacity-40 cursor-not-allowed"
-                                >
-                                  <FileText className="w-3.5 h-3.5 shrink-0" />
-                                  <span className="hidden sm:inline">Facturar en ARCA</span>
-                                </button>
-                              )
+                            {isAdminUser && order.status !== 'CANCELLED' && order.saleId && (
+                              <Link
+                                href={`/billing?saleId=${encodeURIComponent(order.saleId)}`}
+                                title="Ir a Facturación ARCA para emitir o ver el comprobante de este pedido"
+                                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-xs font-bold text-gold transition-colors"
+                              >
+                                <FileText className="w-3.5 h-3.5 shrink-0" />
+                                <span>Facturar ARCA</span>
+                              </Link>
                             )}
 
                             <button

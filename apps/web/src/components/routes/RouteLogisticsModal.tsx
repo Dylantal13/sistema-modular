@@ -1455,39 +1455,46 @@ export default function RouteLogisticsModal({
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                {!allPrepDone && isAdmin && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-ivory/80 flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>
-                      Todavía faltan completar ítems en Pesables o No Pesables ({prepDoneCount}/{data.orders.length} pedidos listos).
-                    </span>
+              <div className="max-w-[780px] mx-auto rounded-xl border border-ivory/20 bg-navy shadow-sm overflow-hidden">
+                {/* Encabezado compacto estilo hoja A4 */}
+                <div className="px-3 py-2 border-b border-ivory/15 bg-navy-light/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wide text-ivory">
+                        Hoja de Verificación{selectedBatch ? ` · #${selectedBatch.batchNumber}` : ''}
+                      </span>
+                      <span className="text-[10px] text-ivory/55">
+                        {routeName} · {verifiedOrdersCount}/{data.orders.length} verificados
+                      </span>
+                    </div>
                   </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ivory/10">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ivory/70 tabular-nums">
-                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${allVerifiedReadyToConfirm ? 'text-emerald-500' : 'text-ivory/40'}`} />
-                    {verifiedOrdersCount} de {data.orders.length} pedidos verificados
-                  </span>
                   {isAdmin && (
                     <button
                       type="button"
                       disabled={confirmingVerification || !allPrepDone || !allVerifiedReadyToConfirm || allOrdersConfirmedInDb}
                       onClick={() => void handleConfirmVerification()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-navy text-xs font-extrabold disabled:opacity-40 transition-colors"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-[11px] font-extrabold disabled:opacity-40 transition-colors shrink-0"
                     >
                       {confirmingVerification ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <CheckCircle2 className="w-3.5 h-3.5" />
                       )}
-                      {allOrdersConfirmedInDb ? 'Verificación confirmada' : 'Confirmar Verificación y habilitar Hoja de Ruta'}
+                      <span>{allOrdersConfirmedInDb ? 'Verificación confirmada' : 'Confirmar y habilitar Hoja de Ruta'}</span>
                     </button>
                   )}
                 </div>
 
-                <div className="space-y-3">
+                {!allPrepDone && isAdmin && (
+                  <div className="px-3 py-2 border-b border-amber-500/25 bg-amber-500/10 text-[11px] text-ivory/80 flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>
+                      Faltan completar ítems en Pesables o No Pesables ({prepDoneCount}/{data.orders.length} pedidos listos).
+                    </span>
+                  </div>
+                )}
+
+                <div className="divide-y divide-ivory/15">
                   {data.orders.map((order) => {
                     const isConfirmedDb = order.weighingStatus === 'CONFIRMED' || Boolean(order.confirmedAt);
                     const orderChecked =
@@ -1498,47 +1505,40 @@ export default function RouteLogisticsModal({
                           return weighOk && Boolean(checkedKeys[`${order.id}:${it.index}`]);
                         }));
                     return (
-                      <div
-                        key={order.id}
-                        className={`rounded-2xl border overflow-hidden transition-colors ${
-                          orderChecked
-                            ? 'border-emerald-500/45 bg-emerald-500/10'
-                            : 'border-ivory/20 bg-navy-light'
-                        }`}
-                      >
-                        <div className="px-4 py-3 bg-navy/40 border-b border-ivory/10 flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-2.5 min-w-0">
+                      <div key={order.id} className={orderChecked ? 'bg-emerald-500/[0.06]' : ''}>
+                        {/* Banda compacta de pedido */}
+                        <div className="px-3 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
                             <button
                               type="button"
                               disabled={isConfirmedDb}
                               onClick={() => toggleOrderChecked(order)}
                               title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido verificado'}
-                              className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0 disabled:opacity-60"
+                              className="text-gold hover:scale-105 transition-transform shrink-0 disabled:opacity-60"
                             >
                               {orderChecked ? (
-                                <CheckSquare className="w-5 h-5 text-emerald-500" />
+                                <CheckSquare className="w-4 h-4 text-emerald-500" />
                               ) : (
-                                <Square className="w-5 h-5 text-ivory/45" />
+                                <Square className="w-4 h-4 text-ivory/45" />
                               )}
                             </button>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-extrabold text-gold uppercase">
-                                  Pedido #{String(order.orderNumber).padStart(3, '0')}
+                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-extrabold text-gold tabular-nums">
+                                #{String(order.orderNumber).padStart(3, '0')}
+                              </span>
+                              <span className="text-xs font-bold text-ivory truncate">{order.customerName || 'Cliente'}</span>
+                              {orderChecked && (
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
+                                  Verificado
                                 </span>
-                                {orderChecked && (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
-                                    Verificado
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-sm font-extrabold text-ivory break-words">{order.customerName || 'Cliente'}</p>
+                              )}
                             </div>
                           </div>
-                          <p className="text-base font-extrabold text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</p>
+                          <span className="text-xs font-extrabold text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</span>
                         </div>
 
-                        <div className="p-3.5 space-y-2">
+                        {/* Renglones compactos estilo A4 */}
+                        <div className="divide-y divide-ivory/10">
                           {order.items.map((it) => {
                             const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
                             const itemDone = isConfirmedDb || (!needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]));
@@ -1550,72 +1550,61 @@ export default function RouteLogisticsModal({
                                 disabled={needsWeigh || isConfirmedDb}
                                 onClick={() => toggleItemChecked(order, it)}
                                 title={needsWeigh ? 'Primero cargá el peso real en Pesables' : undefined}
-                                className={`w-full text-left flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
+                                className={`w-full text-left flex items-center justify-between gap-2 px-3 py-1.5 transition-colors ${
                                   needsWeigh
-                                    ? 'bg-navy/25 border-ivory/10 text-ivory/55 cursor-not-allowed opacity-75'
+                                    ? 'text-ivory/45 cursor-not-allowed opacity-75'
                                     : itemDone
-                                      ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/70'
-                                      : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
+                                      ? 'bg-emerald-500/10 text-ivory/70'
+                                      : 'hover:bg-white/[0.03] text-ivory'
                                 }`}
                               >
-                                <span className="inline-flex items-start gap-2.5 min-w-0">
+                                <span className="inline-flex items-start gap-2 min-w-0">
                                   {itemDone ? (
-                                    <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                                    <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                                   ) : (
-                                    <Square className="w-4 h-4 text-ivory/40 shrink-0 mt-0.5" />
+                                    <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0 mt-0.5" />
                                   )}
-                                  <span className="flex flex-col gap-1 min-w-0">
-                                    <span className="text-xs sm:text-sm font-semibold break-words">
-                                      {it.name}
+                                  <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
+                                    <span className="font-semibold break-words">{it.name}</span>
+                                    <span className="ml-1.5 text-[10px] text-ivory/65 tabular-nums">
+                                      {it.isWeighable
+                                        ? `Solic.: ${it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}`
+                                        : `${it.quantity} ${it.unit}`}
                                     </span>
-                                    <span className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                      {it.isWeighable ? (
-                                        <>
-                                          <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-ivory/75 font-semibold tabular-nums">
-                                            Solicitado: {it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${estRef} ${it.unit}`}
-                                          </span>
-                                          {it.actualWeight != null && it.actualWeight > 0 ? (
-                                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold tabular-nums">
-                                              Pesado: {it.actualWeight} {it.unit}
-                                            </span>
-                                          ) : (
-                                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold">
-                                              Sin pesar
-                                            </span>
-                                          )}
-                                          {isAdmin && it.weighedByName && (
-                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400">
-                                              <UserCheck className="w-3 h-3 shrink-0" />
-                                              {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
-                                            </span>
-                                          )}
-                                        </>
+                                    {it.isWeighable ? (
+                                      it.actualWeight != null && it.actualWeight > 0 ? (
+                                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold tabular-nums">
+                                          Pesado: {it.actualWeight} {it.unit}
+                                        </span>
                                       ) : (
-                                        <>
-                                          <span className="px-2 py-0.5 rounded-md bg-white/5 border border-ivory/15 text-ivory/75 font-semibold tabular-nums">
-                                            Cantidad: {it.quantity} {it.unit}
-                                          </span>
-                                          {it.prepared ? (
-                                            <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold">
-                                              Preparado
-                                            </span>
-                                          ) : (
-                                            <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 font-bold">
-                                              Sin preparar
-                                            </span>
-                                          )}
-                                          {isAdmin && it.prepared && it.preparedByName && (
-                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400">
-                                              <UserCheck className="w-3 h-3 shrink-0" />
-                                              {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
-                                            </span>
-                                          )}
-                                        </>
-                                      )}
-                                    </span>
+                                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
+                                          Sin pesar
+                                        </span>
+                                      )
+                                    ) : it.prepared ? (
+                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] text-emerald-400 font-bold">
+                                        OK
+                                      </span>
+                                    ) : (
+                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] text-amber-400 font-bold">
+                                        Pendiente
+                                      </span>
+                                    )}
+                                    {isAdmin && it.isWeighable && it.weighedByName && (
+                                      <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                        <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                        {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                                      </span>
+                                    )}
+                                    {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
+                                      <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                        <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                        {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                      </span>
+                                    )}
                                   </span>
                                 </span>
-                                <span className="text-xs sm:text-sm tabular-nums font-extrabold text-ivory shrink-0">
+                                <span className="text-[11px] sm:text-xs tabular-nums font-bold text-ivory shrink-0">
                                   {fmtARS(it.subtotal)}
                                 </span>
                               </button>
@@ -1862,89 +1851,91 @@ export default function RouteLogisticsModal({
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              {!allOrdersReadyForRoute && isAdmin && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-ivory">
-                        Vista de administrador · Hoja de Ruta pendiente para empleados ({readyOrdersForRouteCount}/{data.orders.length} completos)
-                      </p>
-                      <p className="text-[11px] text-ivory/65">
-                        Se desbloqueará automáticamente cuando se completen los pesables y no pesables de todos los pedidos.
-                      </p>
-                    </div>
+            <div className="max-w-[780px] mx-auto rounded-xl border border-ivory/20 bg-navy shadow-sm overflow-hidden">
+              {/* Encabezado compacto estilo hoja A4 */}
+              <div className="px-3 py-2 border-b border-ivory/15 bg-navy-light/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-ivory">
+                      Hoja de Ruta{selectedBatch ? ` · #${selectedBatch.batchNumber}` : ''}
+                    </span>
+                    <span className="text-[10px] text-ivory/55">
+                      {routeName} · {new Date().toLocaleDateString('es-AR')}
+                    </span>
                   </div>
                 </div>
+                <span className="text-[11px] font-extrabold text-gold tabular-nums">
+                  Total: {fmtARS(data.orders.reduce((s, o) => s + o.total, 0))}
+                </span>
+              </div>
+
+              {!allOrdersReadyForRoute && isAdmin && (
+                <div className="px-3 py-2 border-b border-amber-500/25 bg-amber-500/10 text-[11px] text-ivory/80 flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    Pendiente para empleados ({readyOrdersForRouteCount}/{data.orders.length} completos). Confirmá en Verificación para habilitarla.
+                  </span>
+                </div>
               )}
-              {/* Barra de herramientas de Hoja de Ruta: PDF para papel, Etiquetas, Subir hoja completada (opcional) y Cerrar hoja */}
+
+              {/* Barra centrada y responsive de acciones de Hoja de Ruta */}
               {(() => {
                 const batchMeta = data.batch ?? selectedBatch;
                 const hasSheet = Boolean(batchMeta?.hasCompletedSheet);
                 return (
-                  <div className="space-y-2.5 pb-3 border-b border-ivory/10">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                  <div className="px-3 py-2.5 border-b border-ivory/10 bg-white/[0.02] space-y-2">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handlePrintFullRouteSheet}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
+                        <span>Imprimir A4</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePrintBoxLabels}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
+                      >
+                        <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
+                        <span>Etiquetas</span>
+                      </button>
+                      {selectedBatch && (
                         <button
                           type="button"
-                          onClick={handlePrintFullRouteSheet}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
+                          disabled={uploadingSheet}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-[11px] font-bold text-gold transition-colors disabled:opacity-50"
                         >
-                          <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
-                          <span>Descargar / Imprimir PDF</span>
+                          {uploadingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 shrink-0" />}
+                          <span>{hasSheet ? 'Cambiar hoja' : 'Subir hoja'}</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={handlePrintBoxLabels}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory transition-colors"
-                        >
-                          <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
-                          <span>Etiquetas</span>
-                        </button>
-                        {selectedBatch && (
-                          <button
-                            type="button"
-                            disabled={uploadingSheet}
-                            onClick={() => fileInputRef.current?.click()}
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/35 text-xs font-bold text-gold transition-colors disabled:opacity-50"
-                          >
-                            {uploadingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 shrink-0" />}
-                            <span>{hasSheet ? 'Reemplazar hoja completada' : 'Subir hoja completada (opcional)'}</span>
-                          </button>
-                        )}
-                      </div>
-
+                      )}
                       {isAdmin && selectedBatch && selectedBatch.status !== 'CLOSED' && (
                         <button
                           type="button"
                           disabled={closingBatch}
                           onClick={() => void handleCloseBatch()}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-ivory/15 text-xs font-bold text-ivory/80 hover:text-ivory disabled:opacity-50"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory/80 hover:text-ivory disabled:opacity-50"
                         >
-                          {closingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5 text-gold" />}
+                          {closingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5 text-gold shrink-0" />}
                           <span>Cerrar hoja</span>
                         </button>
                       )}
                     </div>
 
                     {hasSheet && selectedBatch && (
-                      <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="font-bold text-ivory truncate">{batchMeta?.completedSheetName || 'Hoja completada'}</p>
-                            <p className="text-[10px] text-ivory/60">
-                              Subida por {batchMeta?.completedSheetUploadedBy || 'Operador'}
-                              {batchMeta?.completedSheetUploadedAt ? ` · ${fmtShortTime(batchMeta.completedSheetUploadedAt)}` : ''}
-                            </p>
-                          </div>
+                      <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span className="font-bold text-ivory truncate">{batchMeta?.completedSheetName || 'Hoja completada'}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => void handleViewCompletedSheet(selectedBatch.id)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-400"
+                            className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10px] font-bold text-emerald-400"
                           >
                             Ver hoja
                           </button>
@@ -1952,9 +1943,9 @@ export default function RouteLogisticsModal({
                             type="button"
                             onClick={() => void handleDeleteCompletedSheet(selectedBatch.id)}
                             title="Quitar archivo adjunto"
-                            className="p-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/60 hover:text-red-400"
+                            className="p-1 rounded bg-white/5 hover:bg-red-500/15 border border-ivory/15 text-ivory/60 hover:text-red-400"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       </div>
@@ -1963,57 +1954,49 @@ export default function RouteLogisticsModal({
                 );
               })()}
 
-              {/* Pedidos destacados como foco principal */}
-              <div className="space-y-3">
+              {/* Pedidos en formato compacto estilo hoja A4 */}
+              <div className="divide-y divide-ivory/15">
                 {data.orders.map((order) => {
                   const orderChecked = order.items.length > 0 && order.items.every((it) => Boolean(checkedKeys[`${order.id}:${it.index}`]));
                   return (
-                    <div
-                      key={order.id}
-                      className={`rounded-2xl border overflow-hidden transition-colors shadow-sm ${
-                        orderChecked
-                          ? 'border-emerald-500/45 bg-emerald-500/10'
-                          : 'border-ivory/20 bg-navy-light'
-                      }`}
-                    >
-                      {/* Cabecera prominente del pedido */}
-                      <div className="px-4 py-3.5 bg-navy/40 border-b border-ivory/10 flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-2.5 min-w-0">
+                    <div key={order.id} className={orderChecked ? 'bg-emerald-500/[0.06]' : ''}>
+                      {/* Banda compacta del pedido */}
+                      <div className="px-3 py-2 bg-white/[0.03] border-b border-ivory/10 flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                           <button
                             type="button"
                             onClick={() => toggleOrderChecked(order)}
-                            title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido completo como controlado'}
+                            title={orderChecked ? 'Desmarcar pedido' : 'Marcar pedido controlado'}
                             className="mt-0.5 text-gold hover:scale-105 transition-transform shrink-0"
                           >
                             {orderChecked ? (
-                              <CheckSquare className="w-5 h-5 text-emerald-500" />
+                              <CheckSquare className="w-4 h-4 text-emerald-500" />
                             ) : (
-                              <Square className="w-5 h-5 text-ivory/45" />
+                              <Square className="w-4 h-4 text-ivory/45" />
                             )}
                           </button>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-extrabold text-gold uppercase tracking-wide">
-                                Pedido #{String(order.orderNumber).padStart(3, '0')}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] font-extrabold text-gold tabular-nums">
+                                #{String(order.orderNumber).padStart(3, '0')}
+                              </span>
+                              <span className="text-xs sm:text-sm font-extrabold text-ivory break-words">
+                                {order.customerName || 'Cliente'}
                               </span>
                               {orderChecked && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-500">
-                                  Controlado
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-400">
+                                  OK
                                 </span>
                               )}
                             </div>
-                            <p className="text-base font-extrabold text-ivory leading-snug break-words">
-                              {order.customerName || 'Cliente'}
-                            </p>
-                            <p className="text-xs text-ivory/60 break-words">
+                            <p className="text-[10px] text-ivory/55 break-words">
                               {order.deliveryAddress || 'Sin dirección'}
                             </p>
                           </div>
                         </div>
 
                         <div className="text-right shrink-0">
-                          <p className="text-[10px] font-semibold text-ivory/50 uppercase tracking-wide">Total</p>
-                          <p className="text-lg sm:text-xl font-extrabold text-ivory tabular-nums leading-tight">
+                          <p className="text-xs sm:text-sm font-extrabold text-ivory tabular-nums leading-tight">
                             {fmtARS(order.total)}
                           </p>
                         </div>
@@ -2021,16 +2004,14 @@ export default function RouteLogisticsModal({
 
                       {/* Deuda en cuenta corriente (informativa) */}
                       {order.clientCredit && order.clientCredit.balance > 0 && (
-                        <div className="px-4 py-2 bg-amber-500/10 border-b border-ivory/10 flex flex-wrap items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
-                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                            Saldo en Cta. Cte.: {fmtARS(order.clientCredit.balance)}
-                          </span>
+                        <div className="px-3 py-1 bg-amber-500/10 border-b border-ivory/10 text-[10px] font-bold text-amber-400 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          <span>Saldo en Cta. Cte.: {fmtARS(order.clientCredit.balance)}</span>
                         </div>
                       )}
 
-                      {/* Ítems del pedido */}
-                      <div className="p-3.5 sm:px-4 space-y-2">
+                      {/* Ítems compactos estilo renglón A4 */}
+                      <div className="divide-y divide-ivory/10">
                         {order.items.map((it) => {
                           const needsWeigh = it.isWeighable && !(it.actualWeight != null && it.actualWeight > 0);
                           const itemDone = !needsWeigh && Boolean(checkedKeys[`${order.id}:${it.index}`]);
@@ -2041,61 +2022,50 @@ export default function RouteLogisticsModal({
                               disabled={needsWeigh}
                               onClick={() => toggleItemChecked(order, it)}
                               title={needsWeigh ? 'Primero cargá el peso real en Hoja de Pesables' : undefined}
-                              className={`w-full text-left flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-colors ${
+                              className={`w-full text-left flex items-center justify-between gap-2 px-3 py-1.5 transition-colors ${
                                 needsWeigh
-                                  ? 'bg-navy/25 border-ivory/10 text-ivory/55 cursor-not-allowed opacity-75'
+                                  ? 'text-ivory/45 cursor-not-allowed opacity-75'
                                   : itemDone
-                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-ivory/55 line-through'
-                                    : 'bg-navy/35 border-ivory/15 hover:border-ivory/30 text-ivory'
+                                    ? 'bg-emerald-500/10 text-ivory/55 line-through'
+                                    : 'hover:bg-white/[0.03] text-ivory'
                               }`}
                             >
-                              <span className="inline-flex items-center gap-2.5 min-w-0">
+                              <span className="inline-flex items-center gap-2 min-w-0">
                                 {itemDone ? (
-                                  <CheckSquare className="w-4 h-4 text-emerald-500 shrink-0" />
+                                  <CheckSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                                 ) : (
-                                  <Square className="w-4 h-4 text-ivory/40 shrink-0" />
+                                  <Square className="w-3.5 h-3.5 text-ivory/40 shrink-0" />
                                 )}
-                                <span className="flex flex-wrap items-center gap-1.5 min-w-0 text-xs sm:text-sm">
+                                <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
                                   <span className="font-semibold break-words">
                                     {it.quantity} {it.sellByPieceVariableWeight ? 'pz' : it.unit} · {it.name}
                                   </span>
                                   {it.isWeighable && (
                                     it.actualWeight != null ? (
-                                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-500 shrink-0 tabular-nums">
-                                        Pesado: {it.actualWeight} {it.unit}
+                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 tabular-nums">
+                                        {it.actualWeight} {it.unit}
                                       </span>
                                     ) : (
-                                      <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-500 shrink-0">
+                                      <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-400">
                                         Sin pesar
                                       </span>
                                     )
                                   )}
-                                  {!it.isWeighable && (
-                                    it.prepared ? (
-                                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-500 shrink-0">
-                                        Preparado
-                                      </span>
-                                    ) : (
-                                      <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-500 shrink-0">
-                                        Sin preparar
-                                      </span>
-                                    )
-                                  )}
                                   {isAdmin && it.isWeighable && it.weighedByName && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400 shrink-0">
-                                      <UserCheck className="w-3 h-3 shrink-0" />
-                                      {it.weighedByName}{it.weighedAt ? ` · ${fmtShortTime(it.weighedAt)}` : ''}
+                                    <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                      <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                      {it.weighedByName}
                                     </span>
                                   )}
                                   {isAdmin && !it.isWeighable && it.prepared && it.preparedByName && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-400 shrink-0">
-                                      <UserCheck className="w-3 h-3 shrink-0" />
-                                      {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                    <span className="ml-1.5 text-[10px] text-sky-400 inline-flex items-center gap-0.5">
+                                      <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                      {it.preparedByName}
                                     </span>
                                   )}
                                 </span>
                               </span>
-                              <span className="text-xs sm:text-sm tabular-nums font-extrabold text-ivory shrink-0">
+                              <span className="text-[11px] sm:text-xs tabular-nums font-bold text-ivory shrink-0">
                                 {fmtARS(it.subtotal)}
                               </span>
                             </button>
@@ -2103,16 +2073,16 @@ export default function RouteLogisticsModal({
                         })}
                       </div>
 
-                      {/* Informe de cobranza del repartidor (no definitivo — el Admin confirma en Pedidos) */}
+                      {/* Informe de cobranza del repartidor compacto (no definitivo — el Admin confirma en Pedidos) */}
                       {selectedBatch && (
-                        <div className="px-4 py-3 bg-navy/35 border-t border-ivory/10 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-[11px] font-bold text-ivory/75">
-                              Modo de cobranza (informe para el Admin · opcional)
+                        <div className="px-3 py-2 bg-white/[0.02] border-t border-ivory/10 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-ivory/60">
+                              Cobranza (informe para Admin · opcional)
                             </p>
                             {order.driverCollectionReport && (
-                              <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
-                                Informado por {order.driverCollectionReport.reportedByName || 'Repartidor'}
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-400">
+                                {order.driverCollectionReport.reportedByName || 'Repartidor'}
                                 {order.driverCollectionReport.reportedAt ? ` · ${fmtShortTime(order.driverCollectionReport.reportedAt)}` : ''}
                               </span>
                             )}
@@ -2127,22 +2097,22 @@ export default function RouteLogisticsModal({
                             const setDraft = (patch: Partial<typeof draft>) =>
                               setDriverDrafts((prev) => ({ ...prev, [order.id]: { ...draft, ...patch } }));
                             return (
-                              <div className="space-y-2">
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                              <div className="space-y-1.5">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                                   {([
                                     { key: 'FULL' as const, label: 'Pago completo' },
                                     { key: 'PARTIAL' as const, label: 'Pago parcial' },
-                                    { key: 'CREDIT_ACCOUNT' as const, label: 'Cuenta corriente' },
+                                    { key: 'CREDIT_ACCOUNT' as const, label: 'Cta. corriente' },
                                     { key: 'UNCOLLECTED' as const, label: 'Sin cobrar' },
                                   ]).map((opt) => (
                                     <button
                                       key={opt.key}
                                       type="button"
                                       onClick={() => setDraft({ mode: opt.key })}
-                                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors text-center ${
                                         draft.mode === opt.key
                                           ? 'bg-gold text-navy border-gold'
-                                          : 'bg-navy border-ivory/15 text-ivory/75 hover:border-ivory/30'
+                                          : 'bg-navy-light border-ivory/15 text-ivory/75 hover:border-ivory/30'
                                       }`}
                                     >
                                       {opt.label}
@@ -2151,7 +2121,7 @@ export default function RouteLogisticsModal({
                                 </div>
 
                                 {(draft.mode === 'FULL' || draft.mode === 'PARTIAL') && (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1">
                                     {([
                                       { key: 'CASH' as const, label: 'Efectivo' },
                                       { key: 'TRANSFER' as const, label: 'Transferencia' },
@@ -2161,10 +2131,10 @@ export default function RouteLogisticsModal({
                                         key={m.key}
                                         type="button"
                                         onClick={() => setDraft({ method: m.key })}
-                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                        className={`px-2 py-1 rounded-md text-[10px] font-semibold border ${
                                           draft.method === m.key
                                             ? 'bg-gold/15 border-gold text-gold'
-                                            : 'bg-navy border-ivory/15 text-ivory/70'
+                                            : 'bg-navy-light border-ivory/15 text-ivory/70'
                                         }`}
                                       >
                                         {m.label}
@@ -2176,33 +2146,33 @@ export default function RouteLogisticsModal({
                                         min="1"
                                         value={draft.amount}
                                         onChange={(e) => setDraft({ amount: e.target.value })}
-                                        placeholder="Monto cobrado"
-                                        className="w-32 bg-navy border border-ivory/20 focus:border-gold rounded-lg px-2.5 py-1 text-xs text-ivory outline-none"
+                                        placeholder="Monto"
+                                        className="w-24 bg-navy-light border border-ivory/20 focus:border-gold rounded-md px-2 py-1 text-[11px] text-ivory outline-none"
                                       />
                                     )}
                                   </div>
                                 )}
 
-                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5">
                                   <input
                                     type="text"
                                     value={draft.notes}
                                     onChange={(e) => setDraft({ notes: e.target.value })}
-                                    placeholder="Observación opcional (ej. dejó cheque, no estaba...)"
-                                    className="flex-1 min-w-0 bg-navy border border-ivory/15 focus:border-gold rounded-lg px-2.5 py-1.5 text-xs text-ivory outline-none"
+                                    placeholder="Observación opcional..."
+                                    className="flex-1 min-w-0 bg-navy-light border border-ivory/15 focus:border-gold rounded-md px-2 py-1 text-[11px] text-ivory outline-none"
                                   />
                                   <button
                                     type="button"
                                     disabled={savingDriverOrderId === order.id}
                                     onClick={() => void handleSaveDriverReport(order)}
-                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold hover:bg-gold-light text-navy text-xs font-extrabold disabled:opacity-50 shrink-0"
+                                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md bg-gold hover:bg-gold-light text-navy text-[11px] font-extrabold disabled:opacity-50 shrink-0"
                                   >
                                     {savingDriverOrderId === order.id ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      <Loader2 className="w-3 h-3 animate-spin" />
                                     ) : (
-                                      <Save className="w-3.5 h-3.5" />
+                                      <Save className="w-3 h-3" />
                                     )}
-                                    <span>Guardar informe</span>
+                                    <span>Guardar</span>
                                   </button>
                                 </div>
                               </div>
@@ -2211,8 +2181,8 @@ export default function RouteLogisticsModal({
                         </div>
                       )}
 
-                      {/* Pie discreto: Historial trazable + Etiqueta individual */}
-                      <div className="px-4 py-2.5 bg-navy/25 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
+                      {/* Pie compacto: Historial + Etiqueta */}
+                      <div className="px-3 py-1.5 bg-navy-light/30 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
                         <div>
                           {order.auditHistory.length > 0 && (
                             <button
