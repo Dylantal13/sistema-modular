@@ -14,13 +14,13 @@ export interface RecipeDeductionResult {
 
 /**
  * Descuenta automáticamente el stock de los insumos configurados en la receta/escandallo
- * de los productos vendidos, respetando `allowNegativeRecipeStock`.
+ * de los productos vendidos, respetando la política de stock negativo de cada proveedor
+ * (si el insumo no tiene proveedor asignado, `allowNegativeStock` es `false` por defecto).
  */
 export async function deductRecipeIngredientsTx(
   tx: Prisma.TransactionClient,
   tenantId: string,
   soldItems: Array<{ productId: string; unitsSold: number }>,
-  allowNegative: boolean,
 ): Promise<RecipeDeductionResult> {
   const productIds = Array.from(new Set(soldItems.map((i) => i.productId)));
   if (productIds.length === 0) return { deductedCount: 0, lowStockWarnings: [] };
@@ -29,7 +29,14 @@ export async function deductRecipeIngredientsTx(
     where: { tenantId, productId: { in: productIds } },
     include: {
       ingredient: {
-        select: { id: true, name: true, stock: true, minStock: true, isService: true },
+        select: {
+          id: true,
+          name: true,
+          stock: true,
+          minStock: true,
+          isService: true,
+          defaultSupplier: { select: { allowNegativeStock: true } },
+        },
       },
     },
   });
@@ -39,7 +46,7 @@ export async function deductRecipeIngredientsTx(
   // Acumular consumo total por insumo
   const usageByIngredient = new Map<
     string,
-    { name: string; currentStock: number; minStock: number; consume: number }
+    { name: string; currentStock: number; minStock: number; consume: number; allowNegative: boolean }
   >();
 
   for (const sold of soldItems) {
@@ -57,6 +64,7 @@ export async function deductRecipeIngredientsTx(
           currentStock: Number(r.ingredient.stock),
           minStock: Number(r.ingredient.minStock),
           consume: needed,
+          allowNegative: Boolean(r.ingredient.defaultSupplier?.allowNegativeStock),
         });
       }
     }
@@ -70,7 +78,7 @@ export async function deductRecipeIngredientsTx(
     const decrementUnits = Math.max(1, Math.ceil(info.consume));
     const nextStock = info.currentStock - decrementUnits;
 
-    if (!allowNegative) {
+    if (!info.allowNegative) {
       // Descuento atómico condicional para evitar TOCTOU en insumos
       const res = await tx.product.updateMany({
         where: { id: ingredientId, tenantId, stock: { gte: decrementUnits } },

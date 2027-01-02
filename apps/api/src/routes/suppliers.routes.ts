@@ -219,13 +219,14 @@ router.use(authenticate, tenantGuard);
 router.use(checkFeature('hasSuppliers'));
 
 const supplierSchema = z.object({
-  name:    z.string().min(1).trim(),
-  cuit:    z.string().trim().max(20).optional(),
-  contact: z.string().optional(),
-  email:   z.string().email().optional().or(z.literal('')),
-  phone:   z.string().optional(),
-  address: z.string().optional(),
-  notes:   z.string().optional(),
+  name:               z.string().min(1).trim(),
+  cuit:               z.string().trim().max(20).optional(),
+  contact:            z.string().optional(),
+  email:              z.string().email().optional().or(z.literal('')),
+  phone:              z.string().optional(),
+  address:            z.string().optional(),
+  notes:              z.string().optional(),
+  allowNegativeStock: z.boolean().optional(),
 });
 
 // GET /api/suppliers

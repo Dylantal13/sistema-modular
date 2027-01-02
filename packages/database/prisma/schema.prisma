@@ -597,6 +597,8 @@ model Supplier {
   portalToken          String? @unique
   portalPinHash        String?
   portalShowSoldColumn Boolean @default(true)
+  /// Permite vender productos asociados a este proveedor aunque el stock sea <= 0
+  allowNegativeStock   Boolean @default(false)
   isActive  Boolean   @default(true)
   deletedAt DateTime?
   createdAt DateTime  @default(now())

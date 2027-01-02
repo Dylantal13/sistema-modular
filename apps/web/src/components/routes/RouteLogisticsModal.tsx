@@ -879,7 +879,6 @@ export default function RouteLogisticsModal({
 
   const handlePrintLoadSheet = (onlyWeighable: boolean) => {
     if (!data) return;
-    const groups = onlyWeighable ? groupedWeighable : groupedNonWeighable;
     const batchTag = selectedBatch ? `Hoja #${selectedBatch.batchNumber} — ` : '';
     const title = onlyWeighable
       ? `Hoja de Pesables — ${batchTag}${routeName}`
@@ -892,30 +891,50 @@ export default function RouteLogisticsModal({
       minute: '2-digit',
       hour12: false,
     });
-    const sections = groups.map(([loc, rows]) => {
-      if (onlyWeighable) {
-        const trs = rows
-          .map(
-            (r) => `<tr>
-              <td><strong>${esc(r.name)}</strong>${r.sellByPieceVariableWeight ? ' <small>(por pieza)</small>' : ''}</td>
-              <td class="num">${r.totalQty} ${esc(r.sellByPieceVariableWeight ? 'pz' : r.unit)}</td>
-              <td class="num">${r.totalEstimatedWeight.toFixed(3)} ${esc(r.unit)}</td>
-              <td class="num">${r.totalActualWeight > 0 ? `<strong>${r.totalActualWeight.toFixed(3)} ${esc(r.unit)}</strong>` : '<span style="color:#888">_________</span>'}</td>
-            </tr>`,
-          )
-          .join('');
-        return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Peso Est.</th><th class="num">Peso Real</th></tr></thead><tbody>${trs}</tbody></table>`;
+
+    // Discriminar siempre por (pedido, producto) sin sumar cantidades entre pedidos distintos,
+    // agrupado visualmente por sector y ordenado por número de pedido ascendente.
+    const sortedOrders = [...data.orders].sort((a, b) => a.orderNumber - b.orderNumber);
+    const bySector = new Map<string, Array<{ order: LoadSheetOrder; it: LoadSheetItem }>>();
+    for (const order of sortedOrders) {
+      for (const it of order.items) {
+        if (onlyWeighable ? !it.isWeighable : it.isWeighable) continue;
+        const loc = it.storageLocation || 'General';
+        const list = bySector.get(loc) ?? [];
+        list.push({ order, it });
+        bySector.set(loc, list);
       }
-      const trs = rows
-        .map(
-          (r) => `<tr>
-            <td style="text-align:center;width:28px;font-size:14px">☐</td>
-            <td><strong>${esc(r.name)}</strong></td>
-            <td class="num"><strong>${r.totalQty} ${esc(r.unit)}</strong></td>
-          </tr>`,
-        )
+    }
+    const sectorEntries = Array.from(bySector.entries()).sort(([a], [b]) => a.localeCompare(b, 'es'));
+
+    const sections = sectorEntries.map(([loc, entries]) => {
+      if (onlyWeighable) {
+        const trs = entries
+          .map(({ order, it }) => {
+            const clientLabel = (order.customerName || '').trim() || 'Sin cliente';
+            const reqQty = it.sellByPieceVariableWeight ? `${it.pieceCount ?? it.quantity} pz` : `${it.quantity} ${it.unit}`;
+            return `<tr>
+              <td style="white-space:nowrap"><strong>Pedido N° ${String(order.orderNumber).padStart(3, '0')}</strong><br/><small style="color:#444">${esc(clientLabel)}</small></td>
+              <td><strong>${esc(it.name)}</strong>${it.sellByPieceVariableWeight ? ' <small>(por pieza)</small>' : ''}</td>
+              <td class="num"><strong>${esc(reqQty)}</strong></td>
+              <td class="num">${it.actualWeight != null && it.actualWeight > 0 ? `<strong>${it.actualWeight.toFixed(3)} ${esc(it.unit)}</strong>` : '<span style="color:#888">_________</span>'}</td>
+            </tr>`;
+          })
+          .join('');
+        return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th>Pedido / Cliente</th><th>Producto</th><th class="num">Solicitado</th><th class="num">Peso Real (kg)</th></tr></thead><tbody>${trs}</tbody></table>`;
+      }
+      const trs = entries
+        .map(({ order, it }) => {
+          const clientLabel = (order.customerName || '').trim() || 'Sin cliente';
+          return `<tr>
+            <td style="text-align:center;width:28px;font-size:14px">${it.prepared ? '☑' : '☐'}</td>
+            <td style="white-space:nowrap"><strong>Pedido N° ${String(order.orderNumber).padStart(3, '0')}</strong><br/><small style="color:#444">${esc(clientLabel)}</small></td>
+            <td><strong>${esc(it.name)}</strong></td>
+            <td class="num"><strong>${it.quantity} ${esc(it.unit)}</strong></td>
+          </tr>`;
+        })
         .join('');
-      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${trs}</tbody></table>`;
+      return `<h2>Sector: ${esc(loc)}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Pedido / Cliente</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${trs}</tbody></table>`;
     }).join('');
     printHtml(
       title,
@@ -1300,11 +1319,13 @@ export default function RouteLogisticsModal({
               </div>
 
               {(() => {
-                const flatWeighables = data.orders.flatMap((order) =>
-                  order.items
-                    .filter((i) => i.isWeighable)
-                    .map((it) => ({ order, it })),
-                );
+                const flatWeighables = [...data.orders]
+                  .sort((a, b) => a.orderNumber - b.orderNumber)
+                  .flatMap((order) =>
+                    order.items
+                      .filter((i) => i.isWeighable)
+                      .map((it) => ({ order, it })),
+                  );
                 if (flatWeighables.length === 0) {
                   return (
                     <div className="p-5 text-center text-xs text-ivory/55">
@@ -1316,13 +1337,14 @@ export default function RouteLogisticsModal({
                   <div className="divide-y divide-ivory/10">
                     {/* Cabecera de columnas (desktop/tablet) */}
                     <div className="hidden sm:grid sm:grid-cols-[1fr_84px_260px] gap-2 px-3 py-1.5 bg-white/[0.03] text-[10px] font-bold uppercase tracking-wider text-ivory/50">
-                      <span>Producto / Sector</span>
+                      <span>Pedido / Cliente · Producto</span>
                       <span className="text-right">Solicitado</span>
                       <span className="text-right">Peso real (kg)</span>
                     </div>
 
                     {flatWeighables.map(({ order, it }) => {
                       const rowKey = `${order.id}:${it.index}`;
+                      const clientLabel = (order.customerName || '').trim() || 'Sin cliente';
                       const draftVal = weightDrafts[order.id]?.[it.index] ?? '';
                       const parts = weightParts[rowKey] ?? [];
                       const partsSum = Math.round(parts.reduce((a, b) => a + b, 0) * 1000) / 1000;
@@ -1338,19 +1360,29 @@ export default function RouteLogisticsModal({
                       return (
                         <div
                           key={rowKey}
-                          className={`px-3 py-1.5 space-y-1 transition-colors ${
+                          className={`px-3 py-2 space-y-1 transition-colors ${
                             isWeighed ? 'bg-emerald-500/10' : 'hover:bg-white/[0.02]'
                           }`}
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-[1fr_84px_260px] items-center gap-1.5 sm:gap-2">
-                            <div className="min-w-0 flex items-center justify-between sm:block gap-2">
-                              <div className="min-w-0">
-                                <span className="text-[11px] sm:text-xs font-semibold text-ivory leading-tight break-words">
-                                  {it.name}
-                                </span>
-                                <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
+                            <div className="min-w-0 flex items-start justify-between sm:block gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="px-1.5 py-0.5 rounded bg-gold/15 border border-gold/30 text-[10px] font-extrabold text-gold tabular-nums shrink-0">
+                                    Pedido N° {String(order.orderNumber).padStart(3, '0')}
+                                  </span>
+                                  <span className="text-[11px] font-bold text-ivory/80 truncate">
+                                    {clientLabel}
+                                  </span>
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs font-semibold text-ivory leading-tight break-words">
+                                    {it.name}
+                                  </span>
+                                  <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
+                                </div>
                               </div>
-                              <span className="sm:hidden text-[11px] font-bold text-gold tabular-nums shrink-0">
+                              <span className="sm:hidden text-[11px] font-bold text-gold tabular-nums shrink-0 mt-0.5">
                                 {it.sellByPieceVariableWeight ? `${requestedPieces} pz` : `${estRef} ${it.unit}`}
                               </span>
                             </div>
@@ -1513,11 +1545,13 @@ export default function RouteLogisticsModal({
                 </button>
               </div>
               {(() => {
-                const flatNonWeighables = data.orders.flatMap((order) =>
-                  order.items
-                    .filter((i) => !i.isWeighable)
-                    .map((it) => ({ order, it })),
-                );
+                const flatNonWeighables = [...data.orders]
+                  .sort((a, b) => a.orderNumber - b.orderNumber)
+                  .flatMap((order) =>
+                    order.items
+                      .filter((i) => !i.isWeighable)
+                      .map((it) => ({ order, it })),
+                  );
                 if (flatNonWeighables.length === 0) {
                   return (
                     <div className="p-5 text-center text-xs text-ivory/55">
@@ -1529,18 +1563,19 @@ export default function RouteLogisticsModal({
                   <div className="divide-y divide-ivory/10">
                     <div className="grid grid-cols-[26px_1fr_72px] gap-2 px-3 py-1.5 bg-white/[0.03] text-[10px] font-bold uppercase tracking-wider text-ivory/50">
                       <span className="text-center">OK</span>
-                      <span>Producto / Sector</span>
+                      <span>Pedido / Cliente · Producto</span>
                       <span className="text-right">Cant.</span>
                     </div>
                     {flatNonWeighables.map(({ order, it }) => {
                       const rowKey = `${order.id}:${it.index}`;
+                      const clientLabel = (order.customerName || '').trim() || 'Sin cliente';
                       const checked = Boolean(it.prepared);
                       const isBusy = savingPrepKey === rowKey;
                       const isLocked = Boolean(order.confirmedAt || order.weighingStatus === 'CONFIRMED');
                       return (
                         <label
                           key={rowKey}
-                          className={`block px-3 py-1.5 transition-colors ${
+                          className={`block px-3 py-2 transition-colors ${
                             isLocked ? 'cursor-default' : 'cursor-pointer'
                           } ${
                             checked
@@ -1548,8 +1583,8 @@ export default function RouteLogisticsModal({
                               : 'hover:bg-white/[0.03] text-ivory'
                           } ${isBusy ? 'opacity-65' : ''}`}
                         >
-                          <div className="grid grid-cols-[26px_1fr_72px] items-center gap-2">
-                            <span className="flex justify-center">
+                          <div className="grid grid-cols-[26px_1fr_72px] items-start gap-2">
+                            <span className="flex justify-center pt-0.5">
                               <input
                                 type="checkbox"
                                 checked={checked}
@@ -1560,17 +1595,27 @@ export default function RouteLogisticsModal({
                                 className="w-3.5 h-3.5 accent-gold rounded shrink-0 disabled:opacity-60"
                               />
                             </span>
-                            <span className="min-w-0 text-[11px] sm:text-xs leading-tight">
-                              <span className={`font-semibold break-words ${checked ? 'line-through' : ''}`}>{it.name}</span>
-                              <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
-                              {isAdmin && checked && it.preparedByName && (
-                                <span className="ml-2 text-[10px] text-emerald-400 inline-flex items-center gap-0.5">
-                                  <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                                  {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                            <span className="min-w-0 space-y-0.5">
+                              <span className="flex items-center gap-1.5 flex-wrap">
+                                <span className="px-1.5 py-0.5 rounded bg-gold/15 border border-gold/30 text-[10px] font-extrabold text-gold tabular-nums shrink-0">
+                                  Pedido N° {String(order.orderNumber).padStart(3, '0')}
                                 </span>
-                              )}
+                                <span className="text-[11px] font-bold text-ivory/80 truncate">
+                                  {clientLabel}
+                                </span>
+                              </span>
+                              <span className="block text-xs leading-tight">
+                                <span className={`font-semibold break-words ${checked ? 'line-through' : ''}`}>{it.name}</span>
+                                <span className="ml-1.5 text-[10px] text-ivory/45">[{it.storageLocation}]</span>
+                                {isAdmin && checked && it.preparedByName && (
+                                  <span className="ml-2 text-[10px] text-emerald-400 inline-flex items-center gap-0.5">
+                                    <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                                    {it.preparedByName}{it.preparedAt ? ` · ${fmtShortTime(it.preparedAt)}` : ''}
+                                  </span>
+                                )}
+                              </span>
                             </span>
-                            <span className="text-right text-[11px] font-bold tabular-nums text-gold">
+                            <span className="text-right text-[11px] font-bold tabular-nums text-gold pt-0.5">
                               {it.quantity} {it.unit}
                             </span>
                           </div>

@@ -55,6 +55,9 @@ export async function deductProductStockTx(
         trackMenuStock: true,
         menuStock: true,
         allowNegativeMenuStock: true,
+        defaultSupplier: {
+          select: { id: true, name: true, allowNegativeStock: true },
+        },
       },
     });
 
@@ -106,8 +109,11 @@ export async function deductProductStockTx(
         }
       }
     } else if (!product.isService) {
-      // INVENTORY físico — descuento atómico condicional
-      if (!options?.allowNegativeForOffline) {
+      // INVENTORY físico — política por proveedor (sin proveedor => false por defecto)
+      const supplierAllowsNegative = Boolean(product.defaultSupplier?.allowNegativeStock);
+      const allowNegative = Boolean(options?.allowNegativeForOffline || supplierAllowsNegative);
+
+      if (!allowNegative) {
         const res = await tx.product.updateMany({
           where: { id: product.id, tenantId: product.tenantId, stock: { gte: quantity } },
           data: { stock: { decrement: quantity } },
@@ -123,7 +129,7 @@ export async function deductProductStockTx(
           data: { stock: { decrement: quantity } },
           select: { stock: true },
         });
-        if (Number(updated.stock) < 0) {
+        if (Number(updated.stock) < 0 && options?.allowNegativeForOffline && !supplierAllowsNegative) {
           discrepancies.push(`Stock en negativo para "${product.name}" (${Number(updated.stock)})`);
         }
       }

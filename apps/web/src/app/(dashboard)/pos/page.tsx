@@ -104,6 +104,7 @@ interface Product {
   masterProductId?: string | null;
   priceLockedByHq?: boolean;
   defaultSupplierId?: string | null;
+  defaultSupplier?: { id: string; name: string; allowNegativeStock?: boolean } | null;
   category: { id: string; name: string } | null;
 }
 
@@ -963,6 +964,7 @@ export default function POSPage() {
       if (product.trackMenuStock && !product.allowNegativeMenuStock && (product.menuStock ?? 0) <= 0) return true;
       return false;
     }
+    if (product.defaultSupplier?.allowNegativeStock) return false;
     const effectiveStock = typeof product.networkTotalStock === 'number'
       ? Math.max(product.stock, product.networkTotalStock)
       : product.stock;
@@ -997,10 +999,14 @@ export default function POSPage() {
         maxStock = Math.max(0, product.menuStock ?? 0);
       }
     } else if (!product.isService) {
-      const effectiveStock = typeof product.networkTotalStock === 'number'
-        ? Math.max(product.stock, product.networkTotalStock)
-        : product.stock;
-      maxStock = Math.max(0, effectiveStock);
+      if (product.defaultSupplier?.allowNegativeStock) {
+        maxStock = 9999;
+      } else {
+        const effectiveStock = typeof product.networkTotalStock === 'number'
+          ? Math.max(product.stock, product.networkTotalStock)
+          : product.stock;
+        maxStock = Math.max(0, effectiveStock);
+      }
     }
     if (maxStock === 0) return;
 

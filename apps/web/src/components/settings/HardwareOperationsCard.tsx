@@ -56,7 +56,6 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
   const [weighingScaleEnabled, setWeighingScaleEnabled] = useState(Boolean(tenant?.weighingScaleEnabled));
   const [modifiersEnabled, setModifiersEnabled] = useState(Boolean(tenant?.modifiersEnabled));
   const [recipesEnabled, setRecipesEnabled] = useState(Boolean(tenant?.recipesEnabled));
-  const [allowNegativeRecipeStock, setAllowNegativeRecipeStock] = useState(tenant?.allowNegativeRecipeStock !== false);
   const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
   const [mpPosId, setMpPosId] = useState(tenant?.mpPosId ?? '');
   const [mpStoreId, setMpStoreId] = useState(tenant?.mpStoreId ?? '');
@@ -106,7 +105,6 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
     setWeighingScaleEnabled(Boolean(tenant.weighingScaleEnabled));
     setModifiersEnabled(Boolean(tenant.modifiersEnabled));
     setRecipesEnabled(Boolean(tenant.recipesEnabled));
-    setAllowNegativeRecipeStock(tenant.allowNegativeRecipeStock !== false);
     setMpPointEnabled(Boolean(tenant.mpPointEnabled));
     setMpPosId(tenant.mpPosId ?? '');
     setMpStoreId(tenant.mpStoreId ?? '');
@@ -201,7 +199,6 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
         ...(showPos && canPlusOps ? {
           modifiersEnabled,
           recipesEnabled,
-          allowNegativeRecipeStock,
           kitchenSectorsConfig: sectors,
         } : {}),
         ...(showPos && canMpPoint ? {
@@ -553,9 +550,7 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                 lockedLabel: !canPlusOps ? 'Plan Plus+' : null,
                 statusLabel: !canPlusOps ? 'Plan Plus+' : recipesEnabled ? 'Activo' : 'Inactivo',
                 meta: recipesEnabled
-                  ? allowNegativeRecipeStock
-                    ? 'Permite stock negativo'
-                    : 'Bloquea sin insumo'
+                  ? 'Stock negativo por proveedor'
                   : 'Tocá para configurar',
               },
               {
@@ -876,32 +871,11 @@ export default function HardwareOperationsCard({ mode = 'all', onOpenWizard }: H
                   </label>
 
                   {canPlusOps && recipesEnabled && (
-                    <div className="space-y-2.5">
-                      <p className="text-xs font-bold text-ivory/80 flex items-center gap-1.5">
-                        <Info className="w-3.5 h-3.5 text-gold" /> Política cuando falta stock de un insumo:
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setAllowNegativeRecipeStock(true)}
-                          className={`text-left p-3 rounded-xl border text-xs transition-colors ${
-                            allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
-                          }`}
-                        >
-                          <p className="font-bold">Permitir vender en negativo (Recomendado)</p>
-                          <p className="text-[11px] opacity-75 mt-0.5">No frena la caja en hora pico; descuenta el insumo y dispara alerta.</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setAllowNegativeRecipeStock(false)}
-                          className={`text-left p-3 rounded-xl border text-xs transition-colors ${
-                            !allowNegativeRecipeStock ? 'bg-gold/15 border-gold text-ivory' : 'bg-navy border-ivory/10 text-ivory/60'
-                          }`}
-                        >
-                          <p className="font-bold">Bloquear venta si falta insumo</p>
-                          <p className="text-[11px] opacity-75 mt-0.5">Control estricto: impide cobrar si un ingrediente llega a 0.</p>
-                        </button>
-                      </div>
+                    <div className="px-3.5 py-2.5 rounded-xl bg-navy/70 border border-ivory/15 text-[11px] text-ivory/65 flex items-start gap-2">
+                      <Info className="w-3.5 h-3.5 text-gold shrink-0 mt-0.5" />
+                      <span>
+                        La política de venta en stock negativo ahora se configura individualmente en cada proveedor desde <strong>Proveedores</strong>.
+                      </span>
                     </div>
                   )}
                 </div>

@@ -451,7 +451,7 @@ router.post('/', async (req: Request, res: Response) => {
       // Si el comercio tiene Recetas/Escandallos activos, descontar insumos automáticamente
       const recipeCfg = await tx.tenant.findUnique({
         where: { id: tenantId },
-        select: { recipesEnabled: true, allowNegativeRecipeStock: true },
+        select: { recipesEnabled: true },
       });
       if (recipeCfg?.recipesEnabled) {
         await deductRecipeIngredientsTx(
@@ -461,7 +461,6 @@ router.post('/', async (req: Request, res: Response) => {
             productId: i.productId,
             unitsSold: i.weightQuantity !== undefined ? i.weightQuantity : i.quantity,
           })),
-          recipeCfg.allowNegativeRecipeStock !== false,
         );
       }
 

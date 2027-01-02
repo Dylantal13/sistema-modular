@@ -284,6 +284,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     const productInclude = {
       category: true,
+      defaultSupplier: { select: { id: true, name: true, allowNegativeStock: true } },
       tenant: { select: { id: true, name: true, branchCode: true, isHeadquarters: true } },
       variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' as const } },
       priceEntries: { select: { priceListId: true, price: true, marginPct: true } },
@@ -403,6 +404,7 @@ router.get('/', async (req: Request, res: Response) => {
           categoryId: true,
           category: { select: { id: true, name: true } },
           defaultSupplierId: true,
+          defaultSupplier: { select: { id: true, name: true, allowNegativeStock: true } },
           price: true,
           costPrice: true,
           unit: true,

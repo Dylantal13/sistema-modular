@@ -208,7 +208,6 @@ export default function BusinessSetupWizard({
   const [weighingScaleEnabled, setWeighingScaleEnabled] = useState(Boolean(tenant?.weighingScaleEnabled));
   const [modifiersEnabled, setModifiersEnabled] = useState(Boolean(tenant?.modifiersEnabled));
   const [recipesEnabled, setRecipesEnabled] = useState(Boolean(tenant?.recipesEnabled));
-  const [allowNegativeRecipeStock, setAllowNegativeRecipeStock] = useState(tenant?.allowNegativeRecipeStock !== false);
   const [mpPointEnabled, setMpPointEnabled] = useState(Boolean(tenant?.mpPointEnabled));
   const [multiCurrencyEnabled, setMultiCurrencyEnabled] = useState(Boolean(tenant?.multiCurrencyEnabled));
   const [publicCurrencySwitcher, setPublicCurrencySwitcher] = useState(Boolean(tenant?.publicCurrencySwitcher));
@@ -573,7 +572,6 @@ export default function BusinessSetupWizard({
         if (isGastronomy) {
           payload.modifiersEnabled = modifiersEnabled;
           payload.recipesEnabled = recipesEnabled;
-          payload.allowNegativeRecipeStock = allowNegativeRecipeStock;
         }
       }
       if (canMpPoint) {
@@ -1240,10 +1238,7 @@ export default function BusinessSetupWizard({
                           <input
                             type="checkbox"
                             checked={recipesEnabled}
-                            onChange={(e) => {
-                              setRecipesEnabled(e.target.checked);
-                              setAllowNegativeRecipeStock(true);
-                            }}
+                            onChange={(e) => setRecipesEnabled(e.target.checked)}
                             className="w-3.5 h-3.5 accent-gold"
                           />
                         </label>

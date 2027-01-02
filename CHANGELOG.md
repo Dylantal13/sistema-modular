@@ -43,6 +43,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ---
 
+## 2027-01-02
+
+### `feat(proveedores,pos,deposito): venta con stock negativo configurable por proveedor (reemplaza Operaciones) y discriminación por pedido/cliente en Pesables y No Pesables` (03:40) — Control de stock por proveedor y trazabilidad por pedido en depósito
+- **Stock negativo por proveedor:**
+  - **BD (`packages/database/prisma/schema.prisma`, migración `20270102033500_supplier_allow_negative_stock`):** agregado `Supplier.allowNegativeStock Boolean @default(false)`.
+  - **API (`apps/api/src/routes/suppliers.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/lib/menu-stock.ts`, `apps/api/src/lib/recipe-stock.ts`, `apps/api/src/routes/sales.routes.ts`):** `deductProductStockTx` y `deductRecipeIngredientsTx` validan cada producto/insumo contra `defaultSupplier.allowNegativeStock` (si no tiene proveedor, es `false` por defecto; carritos mixtos se validan por ítem).
+  - **UI (`apps/web/src/components/suppliers/QuickSupplierModal.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`):** agregado switch **"Vender en negativo / No vender en negativo"** en creación/edición de proveedor + badge en listado; eliminada la configuración global de Operaciones; POS habilita agregar productos con stock `<= 0` cuyo proveedor lo permita.
+- **Discriminación por pedido en Pesables y No Pesables:**
+  - **UI e impresión A4 (`apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`):** tanto en pantalla como en las hojas A4 impresas (reales y ejemplos), cada fila se discrimina por `(pedido, producto)` sin sumar cantidades entre pedidos distintos, mostrando **`Pedido N° XXX`** y **nombre del cliente** (fallback `"Sin cliente"`), ordenado por número de pedido ascendente.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20270102033500_supplier_allow_negative_stock/migration.sql`, `apps/api/src/routes/suppliers.routes.ts`, `apps/api/src/routes/products.routes.ts`, `apps/api/src/lib/menu-stock.ts`, `apps/api/src/lib/recipe-stock.ts`, `apps/api/src/routes/sales.routes.ts`, `apps/web/src/components/suppliers/QuickSupplierModal.tsx`, `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `apps/web/src/components/settings/HardwareOperationsCard.tsx`, `apps/web/src/components/onboarding/BusinessSetupWizard.tsx`, `apps/web/src/app/(dashboard)/pos/page.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/app/(dashboard)/pedidos/page.tsx`, `CHANGELOG.md`.
+
 ## 2027-01-01
 
 ### `feat(pedidos/rutas): opción Costo por defecto en selector de precios de Nuevo Pedido` (17:51) — Consistencia con Costo/kg directo en Piezas y clientes sin lista asignada

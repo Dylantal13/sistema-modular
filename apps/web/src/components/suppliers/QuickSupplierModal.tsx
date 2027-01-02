@@ -23,6 +23,7 @@ export interface QuickSupplierResult {
   email?: string | null;
   address?: string | null;
   notes?: string | null;
+  allowNegativeStock?: boolean;
 }
 
 interface Props {
@@ -52,6 +53,7 @@ export default function QuickSupplierModal({
   const [email, setEmail] = useState(editing?.email ?? '');
   const [address, setAddress] = useState(editing?.address ?? '');
   const [notes, setNotes] = useState(editing?.notes ?? '');
+  const [allowNegativeStock, setAllowNegativeStock] = useState(Boolean(editing?.allowNegativeStock));
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -70,6 +72,7 @@ export default function QuickSupplierModal({
         email: email.trim() || undefined,
         address: address.trim() || undefined,
         notes: notes.trim() || undefined,
+        allowNegativeStock,
       };
       const { data } = isEdit && editing
         ? await api.patch<QuickSupplierResult>(`/suppliers/${editing.id}`, payload)
@@ -192,6 +195,37 @@ export default function QuickSupplierModal({
               placeholder="Condiciones de pago, días de entrega, etc."
               className="w-full bg-navy border border-ivory/15 focus:border-gold rounded-xl px-3 py-1.5 text-sm text-ivory placeholder-ivory/30 outline-none"
             />
+          </div>
+
+          {/* Switch: Venta con stock negativo para productos de este proveedor */}
+          <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-navy border border-ivory/15">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-ivory">
+                {allowNegativeStock ? 'Vender en negativo (habilitado)' : 'No vender en negativo'}
+              </p>
+              <p className="text-[11px] text-ivory/55 leading-snug">
+                {allowNegativeStock
+                  ? 'Permite vender y descontar stock aunque los productos de este proveedor estén en 0 o negativo.'
+                  : 'Bloquea la venta cuando un producto de este proveedor no tiene stock suficiente.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowNegativeStock}
+              onClick={() => setAllowNegativeStock((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                allowNegativeStock
+                  ? 'bg-gold border-gold'
+                  : 'bg-ivory/20 border-ivory/25'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  allowNegativeStock ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
           </div>
 
           <div className="pt-2.5 border-t border-ivory/10 flex items-center justify-between gap-2">

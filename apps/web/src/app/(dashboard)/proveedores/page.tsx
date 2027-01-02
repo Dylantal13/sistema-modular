@@ -28,6 +28,7 @@ interface Supplier {
   portalEnabled?: boolean;
   portalToken?: string | null;
   portalShowSoldColumn?: boolean;
+  allowNegativeStock?: boolean;
   createdAt: string;
   balanceOwed?: number;
   lastPurchase: LastPurchase | null;
@@ -304,6 +305,14 @@ export default function ProveedoresPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="font-semibold text-ivory group-hover:text-gold transition-colors break-words">{s.name}</p>
                       {s.cuit && <span className="text-[11px] font-mono text-ivory/45">CUIT {s.cuit}</span>}
+                      {s.allowNegativeStock && (
+                        <span
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400"
+                          title="Permite vender productos de este proveedor con stock en 0 o negativo"
+                        >
+                          Vender en negativo
+                        </span>
+                      )}
                       {(s.balanceOwed ?? 0) > 0 && (
                         <span className="text-[11px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
                           Saldo: ${Number(s.balanceOwed).toLocaleString('es-AR', { maximumFractionDigits: 0 })}

@@ -1162,13 +1162,14 @@ export default function MonitorPedidosPage() {
       day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
     });
     const rows = [
-      { name: 'Cremoso Tradicional Paulina', qty: '3 pz', actual: '12.55 kg' },
-      { name: 'Barra Tybo La Paulina', qty: '1 pz', actual: '_________' },
-      { name: 'Jamón Cocido Natural', qty: '2 pz', actual: '7.60 kg' },
-      { name: 'Queso Sardo Estacionado', qty: '3 pz', actual: '_________' },
-      { name: 'Mortadela Bocha', qty: '2 pz', actual: '6.40 kg' },
-      { name: 'Salame Milán', qty: '2 pz', actual: '_________' },
+      { order: 'Pedido N° 014', client: 'Despensa La Esquina', name: 'Cremoso Tradicional Paulina', qty: '2 pz', actual: '8.350 kg' },
+      { order: 'Pedido N° 014', client: 'Despensa La Esquina', name: 'Barra Tybo La Paulina', qty: '1 pz', actual: '_________' },
+      { order: 'Pedido N° 015', client: 'Almacén Don Carlos', name: 'Cremoso Tradicional Paulina', qty: '1 pz', actual: '4.200 kg' },
+      { order: 'Pedido N° 015', client: 'Almacén Don Carlos', name: 'Jamón Cocido Natural', qty: '2 pz', actual: '7.600 kg' },
+      { order: 'Pedido N° 016', client: 'Autoservicio El Sol', name: 'Queso Sardo Estacionado', qty: '3 pz', actual: '_________' },
+      { order: 'Pedido N° 017', client: 'Sin cliente', name: 'Salame Milán', qty: '2 pz', actual: '_________' },
     ].map((r) => `<tr>
+      <td style="white-space:nowrap"><strong>${r.order}</strong><br/><small style="color:#444">${r.client}</small></td>
       <td><strong>${r.name}</strong> <small>(por pieza)</small></td>
       <td class="num"><strong>${r.qty}</strong></td>
       <td class="num">${r.actual.includes('_') ? `<span style="color:#888">${r.actual}</span>` : `<strong>${r.actual}</strong>`}</td>
@@ -1190,7 +1191,7 @@ export default function MonitorPedidosPage() {
       <h1>Hoja de Pesables — Hoja #1 — Oberá Nelson (Ejemplo)</h1>
       <div class="meta">${store} · Impreso: <strong>${printedAt}</strong> · Pedidos: 4</div>
       <h2>Sector: Cámara</h2>
-      <table><thead><tr><th>Producto</th><th class="num">Solicitado</th><th class="num">Peso Real (kg)</th></tr></thead><tbody>${rows}</tbody></table>
+      <table><thead><tr><th>Pedido / Cliente</th><th>Producto</th><th class="num">Solicitado</th><th class="num">Peso Real (kg)</th></tr></thead><tbody>${rows}</tbody></table>
       <script>window.onload=function(){window.print();};</script>
     </body></html>`);
     win.document.close();
@@ -1202,20 +1203,22 @@ export default function MonitorPedidosPage() {
     const printedAt = new Date().toLocaleString('es-AR', {
       day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
     });
-    const makeTable = (sector: string, items: Array<{ name: string; qty: string }>) =>
-      `<h2>Sector: ${sector}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${items.map((r) => `<tr>
+    const makeTable = (sector: string, items: Array<{ order: string; client: string; name: string; qty: string }>) =>
+      `<h2>Sector: ${sector}</h2><table><thead><tr><th style="width:28px;text-align:center">OK</th><th>Pedido / Cliente</th><th>Producto</th><th class="num">Cantidad</th></tr></thead><tbody>${items.map((r) => `<tr>
         <td style="text-align:center;font-size:14px">☐</td>
+        <td style="white-space:nowrap"><strong>${r.order}</strong><br/><small style="color:#444">${r.client}</small></td>
         <td><strong>${r.name}</strong></td>
         <td class="num"><strong>${r.qty}</strong></td>
       </tr>`).join('')}</tbody></table>`;
     const body =
       makeTable('Cámara', [
-        { name: 'Manteca 200g x Caja (12 u)', qty: '1 u' },
-        { name: 'Yogur Bebible 1L (pack x6)', qty: '2 u' },
+        { order: 'Pedido N° 014', client: 'Despensa La Esquina', name: 'Manteca 200g x Caja (12 u)', qty: '1 u' },
+        { order: 'Pedido N° 015', client: 'Almacén Don Carlos', name: 'Yogur Bebible 1L (pack x6)', qty: '2 u' },
       ]) +
       makeTable('Secos', [
-        { name: 'Dulce de Leche x 400g', qty: '6 u' },
-        { name: 'Aceitunas Verdes x 2 kg', qty: '2 u' },
+        { order: 'Pedido N° 014', client: 'Despensa La Esquina', name: 'Dulce de Leche x 400g', qty: '4 u' },
+        { order: 'Pedido N° 016', client: 'Autoservicio El Sol', name: 'Dulce de Leche x 400g', qty: '2 u' },
+        { order: 'Pedido N° 017', client: 'Sin cliente', name: 'Aceitunas Verdes x 2 kg', qty: '2 u' },
       ]);
     const win = window.open('', '_blank', 'width=900,height=720');
     if (!win) { toast.error('Permití ventanas emergentes para ver la vista previa'); return; }
