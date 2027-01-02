@@ -307,6 +307,8 @@ model User {
   /// Token UUID para reset de contraseña (expira en 1 hora)
   resetToken         String?
   resetTokenExpiry   DateTime?
+  /// Marca de tiempo para revocar JWTs emitidos antes de un cambio/reset de contraseña (persiste entre reinicios)
+  tokenRevokedBefore DateTime?
   hideOnboardingTour Boolean   @default(false)
   emailChangeCode    String?
   emailChangePending String?

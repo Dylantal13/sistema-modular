@@ -9,6 +9,9 @@ interface QueueInvoiceData {
   recipientCuit?: string;
   recipientDocType?: number;
   recipientName?: string;
+  condicionIvaReceptor?: number;
+  ivaBreakdown?: Array<{ rate: number; baseAmount: number; taxAmount: number }>;
+  tributos?: Array<{ id: number; desc: string; baseImp: number; alic: number; importe: number }>;
 }
 
 export async function enqueueBilling(
@@ -76,12 +79,20 @@ export async function processBillingQueue(tenantId?: string): Promise<{
     if (claimed.count === 0) continue;
 
     try {
-      // Verificar idempotencia: si la venta ya tiene CAE emitido, completar sin re-emitir
+      // Verificar idempotencia y vigencia: si la venta fue anulada o ya tiene CAE emitido, no re-emitir
       const existingSale = await prisma.sale.findFirst({
         where: { id: item.saleId, tenantId: item.tenantId },
-        select: { cae: true, invoiceStatus: true },
+        select: { cae: true, invoiceStatus: true, deletedAt: true },
       });
-      if (existingSale?.cae || existingSale?.invoiceStatus === 'ISSUED') {
+      if (!existingSale || existingSale.deletedAt) {
+        await prisma.billingQueueItem.update({
+          where: { id: item.id },
+          data: { status: 'failed', lastError: 'La venta asociada fue anulada o eliminada' },
+        });
+        failed++;
+        continue;
+      }
+      if (existingSale.cae || existingSale.invoiceStatus === 'ISSUED') {
         await prisma.billingQueueItem.update({
           where: { id: item.id },
           data: { status: 'completed', lastError: null },
@@ -114,6 +125,7 @@ export async function processBillingQueue(tenantId?: string): Promise<{
         recipientDocType: invData.recipientDocType,
         condicionIvaReceptor: invData.condicionIvaReceptor,
         ivaBreakdown: invData.ivaBreakdown,
+        tributos: invData.tributos,
         config,
       });
 

@@ -21,6 +21,28 @@ import { getWhatsAppStatus, hasSavedWhatsAppCredentials, sendWhatsAppPdf, sendWh
 const router = Router();
 router.use(authenticate, tenantGuard);
 
+/** Determina si un error de ARCA/AFIP es transitorio (red/timeout/servicio caído) y conviene encolarlo, o si es un rechazo de validación fiscal. */
+function isTransientAfipError(err: unknown): boolean {
+  const msg = String((err as { message?: string })?.message ?? err ?? '').toLowerCase();
+  const code = String((err as { code?: string })?.code ?? '').toLowerCase();
+  if (['etimedout', 'econnreset', 'econnrefused', 'enotfound', 'eai_again', 'econnaborted', 'esockettimedout'].includes(code)) {
+    return true;
+  }
+  return (
+    msg.includes('timeout') ||
+    msg.includes('econn') ||
+    msg.includes('network') ||
+    msg.includes('fetch failed') ||
+    msg.includes('socket') ||
+    msg.includes('502') ||
+    msg.includes('503') ||
+    msg.includes('504') ||
+    msg.includes('no disponible') ||
+    msg.includes('service unavailable') ||
+    msg.includes('temporarily')
+  );
+}
+
 /**
  * Calcula IVA + Tributos (Percepción IIBB / IVA) para WSFEv1 en forma 100% consistente con IVA Digital RG 4597.
  * Solo aplica cuando el comercio es Responsable Inscripto + Agente de Percepción y el receptor tiene CUIT (11 dígitos).
@@ -120,11 +142,11 @@ router.get('/sales', async (req: Request, res: Response) => {
     const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 20)));
 
     const [total, sales, afipCfg, tenantFiscal] = await prisma.$transaction([
-      prisma.sale.count({ where: { tenantId } }),
+      prisma.sale.count({ where: { tenantId, deletedAt: null } }),
       prisma.sale.findMany({
-        where: { tenantId },
+        where: { tenantId, deletedAt: null },
         include: {
-          items:     { include: { product: { select: { name: true, sku: true, unit: true, sellByPieceVariableWeight: true } } } },
+          items:     { include: { product: { select: { name: true, sku: true, unit: true, ivaRate: true, sellByPieceVariableWeight: true } } } },
           user:      { select: { name: true, email: true } },
           client:    { select: { name: true, phone: true } },
           documents: { orderBy: { createdAt: 'asc' } },
@@ -200,7 +222,9 @@ const emitSchema = z.object({
   condicionIvaReceptor: z.number().int().optional(),
 });
 
-router.post('/emit/:saleId', async (req: Request, res: Response) => {
+router.post('/emit/:saleId', requireAdmin, async (req: Request, res: Response) => {
+  let lockedSaleId: string | null = null;
+  let lockedTenantId: string | null = null;
   try {
     const { tenantId, userId } = req.user!;
 
@@ -221,7 +245,7 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
 
     // ── 3. Obtener venta ─────────────────────────────────────────────────
     const sale = await prisma.sale.findFirst({
-      where:   { id: req.params.saleId, tenantId },
+      where:   { id: req.params.saleId, tenantId, deletedAt: null },
       include: {
         items: { include: { product: { select: { name: true, sku: true, ivaRate: true } } } },
         user:  { select: { name: true } },
@@ -319,6 +343,29 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       }
     }
 
+    // ── Lock atómico anti doble-emisión concurrente ──────────────
+    const lockRes = await prisma.sale.updateMany({
+      where: {
+        id: sale.id,
+        tenantId,
+        deletedAt: null,
+        cae: null,
+        OR: [
+          { invoiceStatus: null },
+          { invoiceStatus: { notIn: ['ISSUED', 'EMITTING'] } },
+        ],
+      },
+      data: { invoiceStatus: 'EMITTING' },
+    });
+    if (lockRes.count === 0) {
+      res.status(409).json({
+        error: 'Esta venta ya está siendo facturada o ya posee un comprobante ARCA emitido.',
+      });
+      return;
+    }
+    lockedSaleId = sale.id;
+    lockedTenantId = tenantId;
+
     // ── Emitir comprobante ───────────────────────────────────────
     let result;
     try {
@@ -334,21 +381,38 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
         tributos,
       });
     } catch (afipError: any) {
-      // Si ARCA falla, encolar para reintento
-      await enqueueBilling(tenantId, {
-        saleId: sale.id,
-        total: Number(sale.total),
-        invoiceType: invoiceType as AfipInvoiceType,
-        recipientCuit: recipientDoc,
-        recipientDocType,
-        recipientName,
-        condicionIvaReceptor,
-        ivaBreakdown,
-      } as any);
-      res.status(202).json({
-        queued: true,
-        message: 'Factura encolada para reintento automático. ARCA no está disponible en este momento.',
+      if (isTransientAfipError(afipError)) {
+        // Error transitorio de red/ARCA: encolar para reintento automático
+        await prisma.sale.updateMany({
+          where: { id: sale.id, tenantId, invoiceStatus: 'EMITTING' },
+          data: { invoiceStatus: 'PENDING' },
+        });
+        lockedSaleId = null;
+        await enqueueBilling(tenantId, {
+          saleId: sale.id,
+          total: Number(sale.total),
+          invoiceType: invoiceType as AfipInvoiceType,
+          recipientCuit: recipientDoc,
+          recipientDocType,
+          recipientName,
+          condicionIvaReceptor,
+          ivaBreakdown,
+          tributos,
+        });
+        res.status(202).json({
+          queued: true,
+          message: 'Factura encolada para reintento automático. ARCA no está disponible en este momento.',
+        });
+        return;
+      }
+      // Error permanente de validación fiscal: liberar lock y devolver 400 sin encolar
+      await prisma.sale.updateMany({
+        where: { id: sale.id, tenantId, invoiceStatus: 'EMITTING' },
+        data: { invoiceStatus: null },
       });
+      lockedSaleId = null;
+      const errMsg = afipError instanceof Error ? afipError.message : 'ARCA rechazó el comprobante por datos fiscales inválidos';
+      res.status(400).json({ error: errMsg });
       return;
     }
 
@@ -426,8 +490,15 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
       recipientDocType,
       recipientDoc,
     });
+    lockedSaleId = null;
     res.status(200).json({ ...updatedSale, newDocument: { ...doc, qrUrl }, simulated: !config, afipMeta });
   } catch (err: unknown) {
+    if (lockedSaleId && lockedTenantId) {
+      await prisma.sale.updateMany({
+        where: { id: lockedSaleId, tenantId: lockedTenantId, invoiceStatus: 'EMITTING' },
+        data: { invoiceStatus: null },
+      }).catch(() => {});
+    }
     const message = err instanceof Error ? err.message : 'Error al procesar la solicitud AFIP';
     console.error('[AFIP emit error]', err);
     res.status(502).json({ error: `Error al comunicarse con ARCA/AFIP: ${message}` });
@@ -436,7 +507,7 @@ router.post('/emit/:saleId', async (req: Request, res: Response) => {
 
 // ── POST /api/billing/credit-note/:documentId — Emitir Nota de Crédito A/B/C ─
 
-router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
+router.post('/credit-note/:documentId', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
 
@@ -456,11 +527,23 @@ router.post('/credit-note/:documentId', async (req: Request, res: Response) => {
         },
       },
     });
-    if (!origDoc) { res.status(404).json({ error: 'Comprobante original no encontrado' }); return; }
+    if (!origDoc || origDoc.sale.deletedAt) { res.status(404).json({ error: 'Comprobante original no encontrado' }); return; }
 
     const ncType = creditNoteTypeFor(origDoc.docType);
     if (!ncType) {
       res.status(400).json({ error: 'Solo se puede emitir Nota de Crédito sobre Facturas AFIP A, B o C' });
+      return;
+    }
+
+    // Impedir duplicar Nota de Crédito sobre una misma venta
+    const existingNc = await prisma.saleDocument.findFirst({
+      where: { tenantId, saleId: origDoc.saleId, docType: { in: ['NC_A', 'NC_B', 'NC_C'] } },
+      select: { id: true, invoiceNumber: true },
+    });
+    if (existingNc) {
+      res.status(409).json({
+        error: `Esta venta ya posee una Nota de Crédito emitida (#${String(existingNc.invoiceNumber ?? 0).padStart(6, '0')}). No se puede anular dos veces.`,
+      });
       return;
     }
 
@@ -593,14 +676,14 @@ const recipientSchema = z.object({
 
 // ── POST /api/billing/remito/:saleId — Emitir Remito (múltiples permitidos) ─
 
-router.post('/remito/:saleId', async (req: Request, res: Response) => {
+router.post('/remito/:saleId', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const sub = await prisma.subscription.findUnique({ where: { tenantId } });
     if (!sub?.hasBilling) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const sale = await prisma.sale.findFirst({
-      where:   { id: req.params.saleId, tenantId },
+      where:   { id: req.params.saleId, tenantId, deletedAt: null },
       include: { items: { include: { product: { select: { name: true, sku: true } } } }, user: { select: { name: true } } },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
@@ -634,14 +717,14 @@ router.post('/remito/:saleId', async (req: Request, res: Response) => {
 
 // ── POST /api/billing/manual/:saleId — Factura interna (múltiples permitidas) ─
 
-router.post('/manual/:saleId', async (req: Request, res: Response) => {
+router.post('/manual/:saleId', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const sub = await prisma.subscription.findUnique({ where: { tenantId } });
     if (!sub?.hasBilling) { res.status(403).json({ error: 'Módulo no habilitado' }); return; }
 
     const sale = await prisma.sale.findFirst({
-      where:   { id: req.params.saleId, tenantId },
+      where:   { id: req.params.saleId, tenantId, deletedAt: null },
       include: { items: { include: { product: { select: { name: true, sku: true } } } }, user: { select: { name: true } } },
     });
     if (!sale) { res.status(404).json({ error: 'Venta no encontrada' }); return; }
@@ -861,8 +944,16 @@ router.get('/fiscal-summary', async (req: Request, res: Response) => {
     const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
     const defaultTo = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
 
-    const fromDate = req.query.from ? new Date(`${String(req.query.from)}T00:00:00`) : defaultFrom;
-    const toDate = req.query.to ? new Date(`${String(req.query.to)}T23:59:59.999`) : defaultTo;
+    const fromDate = req.query.from ? new Date(`${String(req.query.from)}T00:00:00.000-03:00`) : defaultFrom;
+    const toDate = req.query.to ? new Date(`${String(req.query.to)}T23:59:59.999-03:00`) : defaultTo;
+    if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+      res.status(400).json({ error: 'Rango de fechas inválido' });
+      return;
+    }
+    if (fromDate > toDate) {
+      res.status(400).json({ error: 'La fecha "desde" no puede ser posterior a la fecha "hasta"' });
+      return;
+    }
     const twelveMonthsAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
 
     const FISCAL_SALE_DOC_TYPES = ['AFIP_A', 'AFIP_B', 'AFIP_C', 'MANUAL', 'NC_A', 'NC_B', 'NC_C'];
@@ -1167,7 +1258,7 @@ router.get('/iva-digital', async (req: Request, res: Response) => {
 });
 
 // POST /api/billing/iva-digital/send-whatsapp — Enviar archivos .txt/.xlsx de IVA Digital a uno o más contactos vía WhatsApp vinculado
-router.post('/iva-digital/send-whatsapp', async (req: Request, res: Response) => {
+router.post('/iva-digital/send-whatsapp', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const parsed = z.object({
@@ -1234,7 +1325,7 @@ const sendWaSchema = z.object({
   caption:   z.string().trim().max(1200).optional(),
 });
 
-router.post('/send-whatsapp/:docId', async (req: Request, res: Response) => {
+router.post('/send-whatsapp/:docId', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const parsed = sendWaSchema.safeParse(req.body);
@@ -1355,6 +1446,11 @@ router.post('/afip-config/generate-csr', requireAdmin, async (req: Request, res:
 router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
+    const sub = await prisma.subscription.findUnique({ where: { tenantId } });
+    if (!sub?.hasBilling) {
+      res.status(403).json({ error: 'El módulo de facturación no está habilitado en su plan' });
+      return;
+    }
     const manualItemSchema = z.object({
       description: z.string().trim().min(1).max(200),
       quantity: z.number().positive(),
@@ -1418,7 +1514,31 @@ router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response)
       body.docType === 'AFIP_A' ? 1 : 5
     );
 
-    const afipCfg = await prisma.afipConfig.findUnique({ where: { tenantId } });
+    const [afipCfg, tenantFiscalManual] = await Promise.all([
+      prisma.afipConfig.findUnique({ where: { tenantId } }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { taxCondition: true } }),
+    ]);
+    const allowTestSimulation = process.env.NODE_ENV === 'test';
+    if (isAfipDoc) {
+      if ((!afipCfg || !afipCfg.isActive || !afipCfg.verifiedAt) && !allowTestSimulation) {
+        res.status(400).json({
+          error: 'ARCA no está configurado ni confirmado. Andá a Configuración → Integraciones y probá la conexión antes de emitir facturas fiscales.',
+          code: 'ARCA_NOT_VERIFIED',
+        });
+        return;
+      }
+      if (tenantFiscalManual?.taxCondition === 'RESPONSABLE_INSCRIPTO' && body.docType === 'AFIP_C') {
+        res.status(400).json({ error: 'Un Responsable Inscripto solo puede emitir Factura A o Factura B (no Factura C).' });
+        return;
+      }
+      if (
+        (tenantFiscalManual?.taxCondition === 'MONOTRIBUTO' || tenantFiscalManual?.taxCondition === 'EXENTO') &&
+        (body.docType === 'AFIP_A' || body.docType === 'AFIP_B')
+      ) {
+        res.status(400).json({ error: 'Un Monotributista o Exento solo puede emitir Factura C.' });
+        return;
+      }
+    }
     const puntoVenta = afipCfg?.puntoVenta ?? 1;
 
     const conceptSummary = normalizedItems
@@ -1470,18 +1590,29 @@ router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response)
           ivaBreakdown,
         });
 
-        const doc = await prisma.saleDocument.create({
-          data: {
-            tenantId,
-            saleId: sale.id,
-            docType: body.docType,
-            invoiceNumber: afipRes.invoiceNumber,
-            cae: afipRes.cae,
-            caeExpiry: afipRes.caeExpiry,
-            recipientName: body.recipientName,
-            recipientDoc: cleanDocDigits || null,
-          },
-        });
+        const [doc] = await prisma.$transaction([
+          prisma.saleDocument.create({
+            data: {
+              tenantId,
+              saleId: sale.id,
+              docType: body.docType,
+              invoiceNumber: afipRes.invoiceNumber,
+              cae: afipRes.cae,
+              caeExpiry: afipRes.caeExpiry,
+              recipientName: body.recipientName,
+              recipientDoc: cleanDocDigits || null,
+            },
+          }),
+          prisma.sale.update({
+            where: { id: sale.id },
+            data: {
+              cae: afipRes.cae,
+              caeExpiry: afipRes.caeExpiry,
+              invoiceNumber: afipRes.invoiceNumber,
+              invoiceStatus: 'ISSUED',
+            },
+          }),
+        ]);
 
         const qrUrl = afipCfg
           ? buildAfipQrUrl({
@@ -1507,22 +1638,32 @@ router.post('/manual-invoice', requireAdmin, async (req: Request, res: Response)
         });
         return;
       } catch (afipError: any) {
-        await enqueueBilling(tenantId, {
-          saleId: sale.id,
-          total,
-          invoiceType: body.docType as AfipInvoiceType,
-          recipientCuit: cleanDocDigits || undefined,
-          recipientDocType: resolvedDocType,
-          recipientName: body.recipientName,
-          condicionIvaReceptor: resolvedCondIva,
-          ivaBreakdown,
-        } as any);
-        res.status(202).json({
-          ok: true,
-          queued: true,
-          saleId: sale.id,
-          message: `ARCA no respondió en este instante (${afipError?.message || 'error temporal'}). El comprobante quedó encolado para reintento automático.`,
-        });
+        if (isTransientAfipError(afipError)) {
+          await prisma.sale.update({
+            where: { id: sale.id },
+            data: { invoiceStatus: 'PENDING' },
+          }).catch(() => {});
+          await enqueueBilling(tenantId, {
+            saleId: sale.id,
+            total,
+            invoiceType: body.docType as AfipInvoiceType,
+            recipientCuit: cleanDocDigits || undefined,
+            recipientDocType: resolvedDocType,
+            recipientName: body.recipientName,
+            condicionIvaReceptor: resolvedCondIva,
+            ivaBreakdown,
+          });
+          res.status(202).json({
+            ok: true,
+            queued: true,
+            saleId: sale.id,
+            message: `ARCA no respondió en este instante (${afipError?.message || 'error temporal'}). El comprobante quedó encolado para reintento automático.`,
+          });
+          return;
+        }
+        // Error permanente de validación fiscal: limpiar la venta sintética para no dejar ventas huérfanas sin CAE
+        await prisma.sale.delete({ where: { id: sale.id } }).catch(() => {});
+        res.status(400).json({ error: afipError?.message || 'ARCA rechazó el comprobante por datos fiscales inválidos' });
         return;
       }
     }
@@ -1572,6 +1713,14 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
     const toDate = toRaw
       ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw)
       : now;
+    if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+      res.status(400).json({ error: 'Rango de fechas inválido' });
+      return;
+    }
+    if (fromDate > toDate) {
+      res.status(400).json({ error: 'La fecha "desde" no puede ser posterior a la fecha "hasta"' });
+      return;
+    }
 
     const FISCAL_SALE_DOC_TYPES = ['AFIP_A', 'AFIP_B', 'AFIP_C', 'MANUAL', 'NC_A', 'NC_B', 'NC_C'];
     const CREDIT_NOTE_DOC_TYPES = new Set(['NC_A', 'NC_B', 'NC_C']);
@@ -1660,13 +1809,22 @@ router.get('/accountant-pack', requireAdmin, async (req: Request, res: Response)
     const ivaDigitalLines = documents.map((d) => {
       const dt = new Date(d.createdAt);
       const ymd = `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}`;
-      const cbteTipo = d.docType === 'AFIP_A' ? '001' : d.docType === 'AFIP_B' ? '006' : d.docType === 'AFIP_C' ? '011' : '099';
+      const cbteTipo =
+        d.docType === 'AFIP_A' ? '001'
+          : d.docType === 'AFIP_B' ? '006'
+          : d.docType === 'AFIP_C' ? '011'
+          : d.docType === 'NC_A' ? '003'
+          : d.docType === 'NC_B' ? '008'
+          : d.docType === 'NC_C' ? '013'
+          : '099';
       const pv = padNum(defaultPv, 5);
       const nro = padNum(d.invoiceNumber ?? 0, 20);
-      const docNum = padNum(d.recipientDoc || '0', 20);
+      const rawDocDigits = String(d.recipientDoc ?? '').replace(/\D/g, '');
+      const tipoDocRec = rawDocDigits.length === 11 ? '80' : rawDocDigits.length >= 7 ? '96' : '99';
+      const docNum = padNum(rawDocDigits || '0', 20);
       const nombre = padStr((d.recipientName || 'CONSUMIDOR FINAL').toUpperCase(), 30);
       const impTotal = padNum(Math.round(Number(d.sale?.total ?? 0) * 100), 15);
-      return `${ymd}${cbteTipo}${pv}${nro}${nro}99${docNum}${nombre}${impTotal}PES000100000010`;
+      return `${ymd}${cbteTipo}${pv}${nro}${nro}${tipoDocRec}${docNum}${nombre}${impTotal}PES000100000010`;
     });
 
     res.json({

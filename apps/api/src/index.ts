@@ -203,7 +203,7 @@ app.use('/api/stats',          authenticate, requireEmployeeModule('__ADMIN_ONLY
 app.use('/api/audit',          authenticate, requireEmployeeModule('__ADMIN_ONLY__'), auditRoutes);
 app.use('/api/billing',        authenticate, requireEmployeeModule('hasBilling'),     billingRoutes);
 app.use('/api/users',          userRoutes);
-app.use('/api/suppliers',      authenticate, requireEmployeeModule('__ADMIN_ONLY__'), supplierRoutes);
+app.use('/api/suppliers',      supplierRoutes);
 app.use('/api/caja',           cashRoutes);
 app.use('/api/purchases',      authenticate, requireEmployeeModule('__ADMIN_ONLY__'), purchaseRoutes);
 app.use('/api/expenses',       authenticate, requireEmployeeModule('__ADMIN_ONLY__'), expenseRoutes);

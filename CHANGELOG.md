@@ -45,6 +45,19 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `fix(security,billing,auth): Oleada 1 auditoría de casos borde — Portal Proveedores público, blindaje ARCA/AFIP, revocación persistente de JWT y filtro desplegable en Facturación` (04:26) — Seguridad, idempotencia fiscal y UX de Facturación
+- **Portal público de Proveedores (`apps/api/src/index.ts`, `apps/api/src/routes/suppliers.routes.ts`):** desbloqueado el acceso sin login a `/api/suppliers/public/*` manteniendo `authenticate` + `requireEmployeeModule('__ADMIN_ONLY__')` en rutas privadas; agregado rate-limiting específico, comparación `timingSafeEqual` de PIN con soporte de header `x-supplier-pin`, verificación de proveedor/tenant activos y validación de rango de fechas (`400` en fechas inválidas o invertidas).
+- **Auth & Sesiones (`packages/database/prisma/schema.prisma`, migración `20270102042500_user_token_revoked_before`, `apps/api/src/middleware/auth.ts`, `apps/api/src/routes/auth.routes.ts`):**
+  - Nueva columna persistente `User.tokenRevokedBefore` para revocar JWTs emitidos antes de un cambio/reset de contraseña incluso tras reinicios del contenedor.
+  - `change-password` y `PATCH /profile` devuelven `400` (`INVALID_CURRENT_PASSWORD`) en contraseña actual incorrecta (evitando que el interceptor cierre la sesión).
+  - `pin-login` filtra `deletedAt: null`; `PATCH /tenant` valida data URLs de `logoUrl`/`menuBannerUrl` y coherencia de horarios `businessHours` (`00:00`–`23:59`, apertura < cierre).
+- **Facturación ARCA/AFIP (`apps/api/src/routes/billing.routes.ts`, `apps/api/src/services/billing-queue.service.ts`):**
+  - Lock atómico anti doble-CAE concurrente (`invoiceStatus: 'EMITTING'`), distinción entre errores transitorios de red (`202` encolado con `tributos`) y rechazos fiscales permanentes (`400`), bloqueo de doble Nota de Crédito por venta (`409`), filtrado `deletedAt: null`, `requireAdmin` en emisión/NC/remito/manual/WhatsApp, validaciones completas en `manual-invoice` (`hasBilling`, `verifiedAt`, RI vs Monotributo y actualización de `sale.cae`), zona horaria `-03:00` y códigos RG 4597 reales (`003`/`008`/`013` y tipo doc `80`/`96`/`99`).
+- **Facturación UI (`apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - Filtros de `Historial de ventas` agrupados en un `CustomSelect` compacto; cuando todas las ventas están facturadas (`unbilledCount === 0`), se ocultan la barra de selección masiva, los checkboxes por fila y la opción `Sin comprobante`.
+  - Manejo limpio de HTTP `202` (`queued: true`), bloqueo anti doble clic en `+ NC`, reseteo de domicilio en modal ARCA y cálculo real de IVA por alícuota en impresión A4.
+- **Archivos:** `packages/database/prisma/schema.prisma`, `packages/database/prisma/migrations/20270102042500_user_token_revoked_before/migration.sql`, `apps/api/src/index.ts`, `apps/api/src/middleware/auth.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/suppliers.routes.ts`, `apps/api/src/routes/billing.routes.ts`, `apps/api/src/services/billing-queue.service.ts`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(pedidos,deposito): al cancelar un pedido, quitarlo de su Hoja de Depósito (y cancelar la hoja automáticamente si era el único pedido)` (04:07) — Sincronización automática entre cancelación de pedidos y hojas de depósito
 - **API (`apps/api/src/routes/menu.routes.ts`):** al cancelar un pedido (`status = 'CANCELLED'`), se eliminan sus paradas pendientes de reparto y se revisa su `depositBatchId`:
   - Si la hoja tiene otros pedidos activos, se desvincula el pedido cancelado (`depositBatchId = null`) para sacarlo de las hojas de depósito activas.

@@ -78,22 +78,33 @@ async function isUserAndTenantActive(payload: JwtPayload): Promise<boolean> {
   }
 
   let userActive: boolean;
+  let userRevokedBefore = cachedUser?.revokedBefore;
   if (cachedUser && cachedUser.expiresAt > now && !cachedUser.revokedBefore) {
     userActive = cachedUser.active;
   } else {
     const userTenantId = payload.homeTenantId ?? payload.tenantId;
     const user = await prisma.user.findFirst({
-      where: { id: payload.userId, ...(userTenantId ? { tenantId: userTenantId } : {}) },
-      select: { isActive: true },
+      where: { id: payload.userId, deletedAt: null, ...(userTenantId ? { tenantId: userTenantId } : {}) },
+      select: { isActive: true, tokenRevokedBefore: true },
     });
     userActive = Boolean(user?.isActive);
+    const dbRevokedSec = user?.tokenRevokedBefore
+      ? Math.floor(user.tokenRevokedBefore.getTime() / 1000)
+      : undefined;
+    userRevokedBefore =
+      dbRevokedSec && cachedUser?.revokedBefore
+        ? Math.max(dbRevokedSec, cachedUser.revokedBefore)
+        : (dbRevokedSec ?? cachedUser?.revokedBefore);
     userActiveCache.set(payload.userId, {
       active: userActive,
       expiresAt: now + AUTH_CACHE_TTL_MS,
-      revokedBefore: cachedUser?.revokedBefore,
+      revokedBefore: userRevokedBefore,
     });
   }
   if (!userActive) return false;
+  if (userRevokedBefore && payload.iat && payload.iat < userRevokedBefore) {
+    return false;
+  }
 
   if (payload.tenantId) {
     const cachedTenant = tenantActiveCache.get(payload.tenantId);

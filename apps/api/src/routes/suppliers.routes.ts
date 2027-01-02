@@ -1,36 +1,58 @@
 import { Router, Request, Response } from 'express';
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireAdmin } from '../middleware/auth';
+import { requireEmployeeModule } from '../middleware/employee-module.middleware';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { checkFeature } from '../middleware/feature.middleware';
 
 const router = Router();
 
+const supplierPortalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Demasiados intentos en el portal. Intentá nuevamente en unos minutos.' },
+});
+
 function hashPortalPin(pin: string): string {
   return createHash('sha256').update(`supplier-portal:${pin}`).digest('hex');
 }
 
+function verifyPortalPin(pin: string, expectedHash: string): boolean {
+  const actual = Buffer.from(hashPortalPin(pin), 'hex');
+  const expected = Buffer.from(expectedHash, 'hex');
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
+}
+
 // ── GET /api/suppliers/public/:token — Portal público en vivo para proveedor (sin sesión) ──
-router.get('/public/:token', async (req: Request, res: Response) => {
+router.get('/public/:token', supplierPortalLimiter, async (req: Request, res: Response) => {
   try {
     const token = String(req.params.token || '').trim();
     if (!token || token.length < 8) { res.status(404).json({ error: 'Portal no encontrado' }); return; }
 
     const supplier = await prisma.supplier.findFirst({
-      where: { portalToken: token, portalEnabled: true, deletedAt: null },
-      include: { tenant: { select: { id: true, name: true, phone: true, logoUrl: true } } },
+      where: { portalToken: token, portalEnabled: true, isActive: true, deletedAt: null },
+      include: { tenant: { select: { id: true, name: true, phone: true, logoUrl: true, isActive: true } } },
     });
-    if (!supplier) { res.status(404).json({ error: 'Enlace inválido o portal desactivado' }); return; }
+    if (!supplier || !supplier.tenant?.isActive) {
+      res.status(404).json({ error: 'Enlace inválido o portal desactivado' });
+      return;
+    }
 
     if (supplier.portalPinHash) {
-      const pin = typeof req.query.pin === 'string' ? req.query.pin.trim() : '';
+      const headerPin = typeof req.headers['x-supplier-pin'] === 'string' ? req.headers['x-supplier-pin'].trim() : '';
+      const queryPin = typeof req.query.pin === 'string' ? req.query.pin.trim() : '';
+      const pin = headerPin || queryPin;
       if (!pin) {
         res.status(401).json({ pinRequired: true, supplierName: supplier.name, storeName: supplier.tenant.name, storeLogoUrl: supplier.tenant.logoUrl });
         return;
       }
-      if (hashPortalPin(pin) !== supplier.portalPinHash) {
+      if (!verifyPortalPin(pin, supplier.portalPinHash)) {
         res.status(401).json({ pinRequired: true, error: 'PIN incorrecto', supplierName: supplier.name, storeName: supplier.tenant.name, storeLogoUrl: supplier.tenant.logoUrl });
         return;
       }
@@ -42,6 +64,10 @@ router.get('/public/:token', async (req: Request, res: Response) => {
     const defaultFrom = new Date(now.getFullYear(), now.getMonth(), 1);
     const fromDate = fromRaw ? new Date(fromRaw.length === 10 ? `${fromRaw}T00:00:00.000-03:00` : fromRaw) : defaultFrom;
     const toDate = toRaw ? new Date(toRaw.length === 10 ? `${toRaw}T23:59:59.999-03:00` : toRaw) : now;
+    if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime()) || fromDate > toDate) {
+      res.status(400).json({ error: 'Rango de fechas inválido' });
+      return;
+    }
 
     const purchases = await prisma.purchase.findMany({
       where: {
@@ -168,20 +194,25 @@ router.get('/public/:token', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/suppliers/public/:token/purchases/:purchaseId/confirm — Confirmación interna del proveedor (solo control propio) ──
-router.post('/public/:token/purchases/:purchaseId/confirm', async (req: Request, res: Response) => {
+router.post('/public/:token/purchases/:purchaseId/confirm', supplierPortalLimiter, async (req: Request, res: Response) => {
   try {
     const token = String(req.params.token || '').trim();
     if (!token || token.length < 8) { res.status(404).json({ error: 'Portal no encontrado' }); return; }
 
     const supplier = await prisma.supplier.findFirst({
-      where: { portalToken: token, portalEnabled: true, deletedAt: null },
-      select: { id: true, tenantId: true, portalPinHash: true },
+      where: { portalToken: token, portalEnabled: true, isActive: true, deletedAt: null },
+      select: { id: true, tenantId: true, portalPinHash: true, tenant: { select: { isActive: true } } },
     });
-    if (!supplier) { res.status(404).json({ error: 'Enlace inválido o portal desactivado' }); return; }
+    if (!supplier || !supplier.tenant?.isActive) {
+      res.status(404).json({ error: 'Enlace inválido o portal desactivado' });
+      return;
+    }
 
     if (supplier.portalPinHash) {
-      const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
-      if (!pin || hashPortalPin(pin) !== supplier.portalPinHash) {
+      const headerPin = typeof req.headers['x-supplier-pin'] === 'string' ? req.headers['x-supplier-pin'].trim() : '';
+      const bodyPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+      const pin = headerPin || bodyPin;
+      if (!pin || !verifyPortalPin(pin, supplier.portalPinHash)) {
         res.status(401).json({ pinRequired: true, error: 'PIN incorrecto' });
         return;
       }
@@ -215,7 +246,7 @@ router.post('/public/:token/purchases/:purchaseId/confirm', async (req: Request,
   }
 });
 
-router.use(authenticate, tenantGuard);
+router.use(authenticate, requireEmployeeModule('__ADMIN_ONLY__'), tenantGuard);
 router.use(checkFeature('hasSuppliers'));
 
 const supplierSchema = z.object({

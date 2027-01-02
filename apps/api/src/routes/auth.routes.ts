@@ -240,9 +240,9 @@ router.post('/pin-login', loginLimiter, async (req: Request, res: Response) => {
       res.status(404).json({ error: 'Comercio no encontrado' }); return;
     }
 
-    // Buscamos todos los usuarios activos del tenant que tengan PIN
+    // Buscamos todos los usuarios activos y no eliminados del tenant que tengan PIN
     const users = await prisma.user.findMany({
-      where: { tenantId: tenant.id, isActive: true, pin: { not: null } },
+      where: { tenantId: tenant.id, isActive: true, deletedAt: null, pin: { not: null } },
     });
 
     let matched: typeof users[0] | null = null;
@@ -291,10 +291,13 @@ router.post('/change-password', authenticate, sensitiveAuthLimiter, async (req: 
     if (!user) { res.status(404).json({ error: 'Usuario no encontrado' }); return; }
 
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!valid) { res.status(401).json({ error: 'Contraseña actual incorrecta' }); return; }
+    if (!valid) {
+      res.status(400).json({ error: 'La contraseña actual es incorrecta', code: 'INVALID_CURRENT_PASSWORD' });
+      return;
+    }
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+    await prisma.user.update({ where: { id: userId }, data: { passwordHash, tokenRevokedBefore: new Date() } });
     invalidateAuthCache({ userId, markRevokedNow: true });
     await prisma.auditLog.create({
       data: { tenantId, userId, action: 'UPDATE', entity: 'User', entityId: userId, newValues: { passwordChanged: true } },
@@ -543,6 +546,54 @@ router.patch('/tenant', authenticate, tenantGuard, requireAdmin, async (req: Req
     }
 
     const d = parsed.data;
+    if (d.logoUrl && d.logoUrl.startsWith('data:')) {
+      const v = validateDataUrlUpload(d.logoUrl, 'image', 1_200_000);
+      if (!v.ok) { res.status(400).json({ error: v.error }); return; }
+    } else if (d.logoUrl && !/^(https?:\/\/|\/)/i.test(d.logoUrl)) {
+      res.status(400).json({ error: 'La URL del logo no es válida' });
+      return;
+    }
+    if (d.menuBannerUrl && d.menuBannerUrl.startsWith('data:')) {
+      const v = validateDataUrlUpload(d.menuBannerUrl, 'image', 3_500_000);
+      if (!v.ok) { res.status(400).json({ error: v.error }); return; }
+    } else if (d.menuBannerUrl && !/^(https?:\/\/|\/)/i.test(d.menuBannerUrl)) {
+      res.status(400).json({ error: 'La URL de la portada no es válida' });
+      return;
+    }
+    const isValidTimeHHMM = (t: string) => {
+      const [hh, mm] = t.split(':').map(Number);
+      return Number.isInteger(hh) && Number.isInteger(mm) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+    };
+    if (d.businessHours) {
+      for (const [, cfg] of Object.entries(d.businessHours)) {
+        if (!cfg.enabled) continue;
+        if (cfg.open && !isValidTimeHHMM(cfg.open)) {
+          res.status(400).json({ error: `Horario de apertura inválido (${cfg.open})` });
+          return;
+        }
+        if (cfg.close && !isValidTimeHHMM(cfg.close)) {
+          res.status(400).json({ error: `Horario de cierre inválido (${cfg.close})` });
+          return;
+        }
+        if (cfg.open && cfg.close && cfg.open >= cfg.close) {
+          res.status(400).json({ error: `El horario de apertura (${cfg.open}) debe ser anterior al cierre (${cfg.close})` });
+          return;
+        }
+        if (Array.isArray(cfg.shifts)) {
+          for (const sh of cfg.shifts) {
+            if (!isValidTimeHHMM(sh.open) || !isValidTimeHHMM(sh.close)) {
+              res.status(400).json({ error: `Turno con horario inválido (${sh.open} - ${sh.close})` });
+              return;
+            }
+            if (sh.open >= sh.close) {
+              res.status(400).json({ error: `En un turno, la apertura (${sh.open}) debe ser anterior al cierre (${sh.close})` });
+              return;
+            }
+          }
+        }
+      }
+    }
+
     const subForGate = await prisma.subscription.findUnique({
       where: { tenantId },
       select: { plan: true, hasPOS: true, hasPaymentGateway: true },
@@ -935,8 +986,9 @@ router.post('/reset-password', forgotLimiter, async (req: Request, res: Response
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.user.update({
       where: { id: matchedUser.id },
-      data:  { passwordHash, resetToken: null, resetTokenExpiry: null },
+      data:  { passwordHash, resetToken: null, resetTokenExpiry: null, tokenRevokedBefore: new Date() },
     });
+    invalidateAuthCache({ userId: matchedUser.id, markRevokedNow: true });
 
     await prisma.auditLog.create({
       data: {
@@ -999,7 +1051,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
       }
       const valid = await bcrypt.compare(d.currentPassword, user.passwordHash);
       if (!valid) {
-        res.status(401).json({ error: 'Contraseña actual incorrecta' });
+        res.status(400).json({ error: 'La contraseña actual es incorrecta', code: 'INVALID_CURRENT_PASSWORD' });
         return;
       }
     }
@@ -1032,6 +1084,7 @@ router.patch('/profile', authenticate, async (req: Request, res: Response) => {
 
     if (d.newPassword) {
       updateData.passwordHash = await bcrypt.hash(d.newPassword, 10);
+      updateData.tokenRevokedBefore = new Date();
       invalidateAuthCache({ userId, markRevokedNow: true });
     }
     if (d.pin !== undefined) {

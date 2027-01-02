@@ -40,7 +40,7 @@ interface SaleItem {
   quantity: number;
   unitPrice: string;
   subtotal: string;
-  product: { name: string; unit?: string | null; sellByPieceVariableWeight?: boolean };
+  product: { name: string; unit?: string | null; ivaRate?: string | null; sellByPieceVariableWeight?: boolean };
 }
 
 function fmtInvoiceQtyUnit(it: SaleItem): string {
@@ -163,8 +163,28 @@ function printArcaDoc(
   const subtotal   = sale.items.reduce((s, i) => s + Number(i.subtotal), 0);
   const descuento  = Number(sale.discount);
   const totalNum   = Number(sale.total);
-  const neto21     = totalNum / 1.21;
-  const iva21      = totalNum - neto21;
+  const rateToPct = (r?: string | null) =>
+    r === 'IVA_105' ? 10.5 : r === 'IVA_27' ? 27 : r === 'IVA_0' ? 0 : 21;
+  const itemsScale = subtotal > 0 ? totalNum / subtotal : 1;
+  let netoReal = 0;
+  let ivaReal = 0;
+  if (info.isC) {
+    netoReal = totalNum;
+    ivaReal = 0;
+  } else if (sale.items.length > 0) {
+    for (const it of sale.items) {
+      const pct = rateToPct(it.product?.ivaRate);
+      const lineGross = Number(it.subtotal) * itemsScale;
+      const lineNet = pct > 0 ? lineGross / (1 + pct / 100) : lineGross;
+      netoReal += lineNet;
+      ivaReal += lineGross - lineNet;
+    }
+  } else {
+    netoReal = totalNum / 1.21;
+    ivaReal = totalNum - netoReal;
+  }
+  const neto21     = Math.round(netoReal * 100) / 100;
+  const iva21      = Math.round(ivaReal * 100) / 100;
   const emisorIVA  = info.isC ? 'Responsable Monotributo' : 'IVA Responsable Inscripto';
   const receptIVA  = info.isA ? 'IVA Responsable Inscripto' : 'Consumidor Final';
   const condVenta  = PAYMENT_LABEL[sale.paymentMethod] ?? 'Contado';
@@ -293,7 +313,7 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#000;background
   <div class="totals">
     ${info.isA ? `
       <div class="trow"><span>Importe Neto Gravado: $</span><span>${fmtNum(neto21)}</span></div>
-      <div class="trow"><span>IVA 21%: $</span><span>${fmtNum(iva21)}</span></div>
+      <div class="trow"><span>IVA Liquidado: $</span><span>${fmtNum(iva21)}</span></div>
     ` : `
       <div class="trow"><span>Subtotal: $</span><span>${fmtNum(subtotal)}</span></div>
       <div class="trow"><span>Dto./Recargo: $</span><span>${descuento > 0 ? `-${fmtNum(descuento)}` : '0,00'}</span></div>
@@ -596,6 +616,7 @@ export default function BillingPage() {
   // ── AFIP emit modal ─────────────────────────────────────────────────────
   const [afipModal,         setAfipModal]         = useState<{ sale: Sale } | null>(null);
   const [emittingSaleIds,   setEmittingSaleIds]   = useState<Record<string, boolean>>({});
+  const [emittingNcId,      setEmittingNcId]      = useState<string | null>(null);
   const [focusedSaleId,     setFocusedSaleId]     = useState<string | null>(null);
 
   useEffect(() => {
@@ -711,7 +732,12 @@ export default function BillingPage() {
     setAfipSaving(true);
     setEmittingSaleIds((prev) => ({ ...prev, [targetSale.id]: true }));
     try {
-      const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated: boolean; afipMeta?: AfipMeta }>(
+      const resp = await api.post<
+        (Sale & { newDocument?: SaleDocument & { qrUrl?: string | null }; simulated?: boolean; afipMeta?: AfipMeta }) & {
+          queued?: boolean;
+          message?: string;
+        }
+      >(
         `/billing/emit/${targetSale.id}`,
         {
           invoiceType:          afipInvoiceType,
@@ -722,6 +748,13 @@ export default function BillingPage() {
           recipientAddress:     afipRecipientAddress.trim() || undefined,
         },
       );
+      const updated = resp.data;
+      if (resp.status === 202 || updated.queued || !updated.newDocument) {
+        toast.info(updated.message || 'Factura encolada para reintento automático en ARCA.');
+        setAfipModal(null);
+        await load(page);
+        return;
+      }
       const newDoc = updated.newDocument;
       const meta = updated.afipMeta ?? afipMeta;
       if (updated.afipMeta) setAfipMeta(updated.afipMeta);
@@ -740,7 +773,7 @@ export default function BillingPage() {
       const mergedSale = { ...targetSale, ...updated };
       const cfg = resolveTicketSettings(tenant);
       if (cfg.autoSavePdf || cfg.folderName) {
-        const pdfRes = await saveInvoicePdfToFolder(buildPrintableInvoice(mergedSale, newDoc, meta, updated.simulated), cfg).catch(() => null);
+        const pdfRes = await saveInvoicePdfToFolder(buildPrintableInvoice(mergedSale, newDoc, meta, Boolean(updated.simulated)), cfg).catch(() => null);
         if (pdfRes?.ok && pdfRes.mode === 'folder') {
           toast.success(`${label} emitida · PDF guardado en /${cfg.folderName}/${pdfRes.relativePath}`);
         } else {
@@ -757,7 +790,7 @@ export default function BillingPage() {
       }
       setAfipModal(null);
       if (postAction === 'print') {
-        handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, updated.simulated);
+        handlePrintArcaRespectingPaper(mergedSale, newDoc, meta, Boolean(updated.simulated));
       } else if (postAction === 'whatsapp') {
         const phone = mergedSale.client?.phone?.trim() ?? '';
         if (phone.replace(/\D/g, '').length >= 6) {
@@ -780,7 +813,9 @@ export default function BillingPage() {
   };
 
   const handleEmitCreditNote = async (sale: Sale, doc: SaleDocument) => {
+    if (emittingNcId) return;
     if (!(await confirmDialog({ title: 'Emitir Nota de Crédito', message: `¿Emitir Nota de Crédito para anular el comprobante #${String(doc.invoiceNumber ?? 0).padStart(6, '0')}?`, confirmLabel: 'Emitir NC' }))) return;
+    setEmittingNcId(doc.id);
     try {
       const { data: updated } = await api.post<Sale & { newDocument: SaleDocument & { qrUrl?: string | null }; simulated?: boolean }>(
         `/billing/credit-note/${doc.id}`,
@@ -803,6 +838,8 @@ export default function BillingPage() {
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? 'Error al emitir Nota de Crédito';
       toast.error(msg);
+    } finally {
+      setEmittingNcId(null);
     }
   };
 
@@ -867,6 +904,7 @@ export default function BillingPage() {
     setAfipRecipientDocType(sale.recipientDoc ? (sale.recipientDoc.replace(/\D/g, '').length === 11 ? '80' : '96') : '99');
     setAfipRecipientName(sale.recipientName ?? sale.client?.name ?? '');
     setAfipRecipientDoc(sale.recipientDoc ?? '');
+    setAfipRecipientAddress('');
   };
 
   const navigateToSaleSource = (sale: Sale) => {
@@ -1147,10 +1185,18 @@ export default function BillingPage() {
   const issued  = sales.filter((s) => (s.documents?.length ?? 0) > 0 || s.cae).length;
   const pending = sales.filter((s) => (s.documents?.length ?? 0) === 0 && !s.cae).length;
   const pendingArcaQueueCount = sales.filter((s) => s.invoiceStatus === 'PENDING' && !s.cae).length;
+  const unbilledCount = sales.filter(isSaleUnbilled).length;
+  const effectiveBillingFilter = billingFilter === 'unbilled' && unbilledCount === 0 ? 'all' : billingFilter;
+  const billingFilterOptions = [
+    { value: 'all', label: `Todos (${sales.length})` },
+    { value: 'issued', label: `Facturadas (${issued})` },
+    { value: 'pending-arca', label: `Pendientes ARCA (${pendingArcaQueueCount})` },
+    ...(unbilledCount > 0 ? [{ value: 'unbilled', label: `Sin comprobante (${unbilledCount})` }] : []),
+  ];
   const filteredSales = sales.filter((s) => {
-    if (billingFilter === 'issued') return (s.documents?.length ?? 0) > 0 || Boolean(s.cae);
-    if (billingFilter === 'pending-arca') return s.invoiceStatus === 'PENDING' && !s.cae;
-    if (billingFilter === 'unbilled') return (s.documents?.length ?? 0) === 0 && !s.cae && s.invoiceStatus !== 'PENDING';
+    if (effectiveBillingFilter === 'issued') return (s.documents?.length ?? 0) > 0 || Boolean(s.cae);
+    if (effectiveBillingFilter === 'pending-arca') return s.invoiceStatus === 'PENDING' && !s.cae;
+    if (effectiveBillingFilter === 'unbilled') return (s.documents?.length ?? 0) === 0 && !s.cae && s.invoiceStatus !== 'PENDING';
     return true;
   });
 
@@ -1449,36 +1495,20 @@ export default function BillingPage() {
 
       {/* ── Table (lg+) & Cards (< lg) ─────────────────────────── */}
       <div className="bg-navy-light border border-ivory/15 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-            <h3 className="text-sm font-semibold text-ivory">Historial de ventas</h3>
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
-              {([
-                { id: 'all', label: 'Todos' },
-                { id: 'issued', label: `Facturadas (${issued})` },
-                { id: 'pending-arca', label: `Pendientes ARCA (${pendingArcaQueueCount})` },
-                { id: 'unbilled', label: 'Sin comprobante' },
-              ] as const).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setBillingFilter(f.id)}
-                  className={clsx(
-                    'px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-semibold border transition-colors text-center truncate',
-                    billingFilter === f.id
-                      ? f.id === 'pending-arca'
-                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
-                        : 'bg-gold/15 text-gold border-gold/40'
-                      : 'bg-white/5 text-ivory/65 border-ivory/15 hover:text-ivory hover:border-ivory/25',
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-gold/10 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1 sm:flex-initial">
+            <h3 className="text-sm font-semibold text-ivory whitespace-nowrap">Historial de ventas</h3>
+            <div className="w-full sm:w-56">
+              <CustomSelect
+                value={effectiveBillingFilter}
+                onChange={(val) => setBillingFilter(val as 'all' | 'issued' | 'pending-arca' | 'unbilled')}
+                options={billingFilterOptions}
+                buttonClassName="!py-1.5 !px-3 !text-xs !font-semibold !rounded-xl !border-ivory/15 !bg-navy/60"
+              />
             </div>
           </div>
           {meta && (
-            <span className="text-xs text-ivory/60 tabular-nums">{meta.total.toLocaleString('es-AR')} ventas en total</span>
+            <span className="text-xs text-ivory/60 tabular-nums whitespace-nowrap">{meta.total.toLocaleString('es-AR')} ventas en total</span>
           )}
         </div>
 
@@ -1757,14 +1787,15 @@ export default function BillingPage() {
                                     <FileDown className="w-3.5 h-3.5" />
                                   </button>
                                 )}
-                                {isAfipInvoice && (
+                                {isAfipInvoice && !docs.some((d) => d.docType === 'NC_A' || d.docType === 'NC_B' || d.docType === 'NC_C') && (
                                   <button
                                     type="button"
+                                    disabled={emittingNcId !== null}
                                     onClick={() => handleEmitCreditNote(sale, doc)}
-                                    className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-colors"
+                                    className="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-colors disabled:opacity-50"
                                     title="Emitir Nota de Crédito"
                                   >
-                                    + NC
+                                    {emittingNcId === doc.id ? '...' : '+ NC'}
                                   </button>
                                 )}
                               </div>
@@ -2025,14 +2056,15 @@ export default function BillingPage() {
                                       <FileDown className="w-3.5 h-3.5" />
                                     </button>
                                   )}
-                                  {isAfipInvoice && (
+                                  {isAfipInvoice && !docs.some((d) => d.docType === 'NC_A' || d.docType === 'NC_B' || d.docType === 'NC_C') && (
                                     <button
                                       type="button"
+                                      disabled={emittingNcId !== null}
                                       onClick={() => handleEmitCreditNote(sale, doc)}
-                                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-rose-400 hover:bg-rose-500/15 border border-rose-500/25 transition-colors"
+                                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-rose-400 hover:bg-rose-500/15 border border-rose-500/25 transition-colors disabled:opacity-50"
                                       title="Emitir Nota de Crédito"
                                     >
-                                      + NC
+                                      {emittingNcId === doc.id ? '...' : '+ NC'}
                                     </button>
                                   )}
                                 </div>
