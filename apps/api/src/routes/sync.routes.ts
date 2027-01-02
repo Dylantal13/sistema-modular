@@ -51,10 +51,21 @@ router.post('/sales', async (req: Request, res: Response) => {
   const userId = req.user!.userId;
   const { sales } = parsed.data;
 
-  const [subscription, openRegs] = await Promise.all([
-    prisma.subscription.findUnique({ where: { tenantId }, select: { hasBilling: true } }),
+  const [subscription, openRegs, afipCfg] = await Promise.all([
+    prisma.subscription.findUnique({ where: { tenantId }, select: { hasPOS: true, hasBilling: true } }),
     prisma.cashRegister.findMany({ where: { tenantId, status: 'OPEN' }, select: { id: true }, take: 2 }),
+    prisma.afipConfig.findUnique({ where: { tenantId }, select: { isActive: true, verifiedAt: true } }),
   ]);
+  if (!subscription?.hasPOS) {
+    res.status(403).json({ error: 'El módulo POS no está habilitado en su plan' });
+    return;
+  }
+  const canQueueArca = Boolean(subscription.hasBilling && afipCfg?.isActive && afipCfg?.verifiedAt);
+  let canApplyDiscount = req.user?.role !== 'EMPLOYEE';
+  if (!canApplyDiscount) {
+    const dbUser = await prisma.user.findUnique({ where: { id: userId }, select: { permissions: true, isActive: true } });
+    canApplyDiscount = Boolean(dbUser?.isActive && dbUser.permissions.includes('apply_discount'));
+  }
   const fallbackCashRegisterId = openRegs.length === 1 ? openRegs[0].id : null;
 
   let enqueuedAnyBilling = false;
@@ -107,8 +118,8 @@ router.post('/sales', async (req: Request, res: Response) => {
       let subtotal = 0;
       const itemsData = saleData.items.map((item) => {
         const product = productMap.get(item.productId)!;
-        const unitPrice = item.unitPrice !== undefined ? item.unitPrice : Number(product.price);
-        const lineSubtotal = unitPrice * item.quantity;
+        const unitPrice = canApplyDiscount && item.unitPrice !== undefined ? item.unitPrice : Number(product.price);
+        const lineSubtotal = Math.round(unitPrice * item.quantity * 100) / 100;
         subtotal += lineSubtotal;
         return {
           productId: item.productId,
@@ -118,17 +129,20 @@ router.post('/sales', async (req: Request, res: Response) => {
         };
       });
 
-      const discount = Math.min(saleData.discount, subtotal);
-      const total = subtotal - discount;
+      const requestedDiscount = canApplyDiscount ? saleData.discount : 0;
+      const discount = Math.min(requestedDiscount, subtotal);
+      const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
       let resolvedCashRegisterId: string | null = fallbackCashRegisterId;
       if (saleData.cashRegisterId) {
         const reg = await prisma.cashRegister.findFirst({
-          where: { id: saleData.cashRegisterId, tenantId },
+          where: { id: saleData.cashRegisterId, tenantId, status: 'OPEN' },
           select: { id: true },
         });
         if (reg) resolvedCashRegisterId = reg.id;
       }
+
+      const shouldQueueBilling = Boolean(saleData.billing && canQueueArca && total > 0);
 
       const { sale, discrepancies } = await prisma.$transaction(async (tx) => {
         // Aplicar deltas relativos de stock (INVENTORY y MENU con trackMenuStock) sin rechazar la venta ya cobrada offline
@@ -154,7 +168,7 @@ router.post('/sales', async (req: Request, res: Response) => {
             notes: noteParts.length > 0 ? noteParts.join(' · ') : null,
             idempotencyKey: saleData.idempotencyKey,
             cashRegisterId: resolvedCashRegisterId,
-            ...(saleData.billing && subscription?.hasBilling
+            ...(shouldQueueBilling && saleData.billing
               ? {
                   docType: saleData.billing.invoiceType,
                   invoiceStatus: 'PENDING',
@@ -171,7 +185,7 @@ router.post('/sales', async (req: Request, res: Response) => {
 
       // Encolar automáticamente en BillingQueueItem si corresponde facturación ARCA
       let billingQueued = false;
-      if (saleData.billing && subscription?.hasBilling) {
+      if (shouldQueueBilling && saleData.billing) {
         await enqueueBilling(
           tenantId,
           {
@@ -202,6 +216,20 @@ router.post('/sales', async (req: Request, res: Response) => {
         ...(discrepancies.length > 0 ? { warnings: discrepancies } : {}),
       });
     } catch (err: unknown) {
+      if ((err as any)?.code === 'P2002') {
+        const dup = await prisma.sale.findFirst({
+          where: { tenantId, idempotencyKey: saleData.idempotencyKey },
+          select: { id: true },
+        });
+        if (dup) {
+          results.push({
+            idempotencyKey: saleData.idempotencyKey,
+            status: 'duplicate',
+            saleId: dup.id,
+          });
+          continue;
+        }
+      }
       const msg = err instanceof Error ? err.message : 'Error al procesar venta';
       results.push({
         idempotencyKey: saleData.idempotencyKey,

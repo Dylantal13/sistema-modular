@@ -53,53 +53,24 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
 
     const data = createSchema.parse(req.body);
 
-    let salePaymentMethod: string = 'CASH';
-    const saleItemMap = new Map<string, { quantity: number; unitPrice: number }>();
-
-    if (data.saleId) {
-      const sale = await prisma.sale.findFirst({
-        where: { id: data.saleId, tenantId, deletedAt: null },
-        include: { items: true },
-      });
-      if (!sale) { res.status(400).json({ error: 'La venta referenciada no pertenece a este comercio' }); return; }
-      salePaymentMethod = sale.paymentMethod;
-
-      for (const si of sale.items) {
-        const prev = saleItemMap.get(si.productId);
-        saleItemMap.set(si.productId, {
-          quantity: (prev?.quantity ?? 0) + si.quantity,
-          unitPrice: Number(si.unitPrice),
+    // Agrupar ítems repetidos por (productId, variantId) para evitar bypass de validación de cantidad
+    const mergedItemsMap = new Map<string, { productId: string; variantId: string | null; quantity: number }>();
+    for (const item of data.items) {
+      const key = `${item.productId}::${item.variantId ?? ''}`;
+      const prev = mergedItemsMap.get(key);
+      if (prev) {
+        prev.quantity += item.quantity;
+      } else {
+        mergedItemsMap.set(key, {
+          productId: item.productId,
+          variantId: item.variantId ?? null,
+          quantity: item.quantity,
         });
       }
-
-      const priorReturns = await prisma.return.findMany({
-        where: { tenantId, saleId: data.saleId, deletedAt: null },
-        include: { items: true },
-      });
-      const returnedQty = new Map<string, number>();
-      for (const pr of priorReturns) {
-        for (const ri of pr.items) {
-          returnedQty.set(ri.productId, (returnedQty.get(ri.productId) ?? 0) + ri.quantity);
-        }
-      }
-
-      for (const item of data.items) {
-        const sold = saleItemMap.get(item.productId);
-        if (!sold) {
-          res.status(400).json({ error: 'Uno de los productos no corresponde a la venta referenciada' });
-          return;
-        }
-        const alreadyReturned = returnedQty.get(item.productId) ?? 0;
-        if (alreadyReturned + item.quantity > sold.quantity) {
-          res.status(400).json({
-            error: `La cantidad a devolver excede lo vendido disponible (máximo: ${Math.max(0, sold.quantity - alreadyReturned)})`,
-          });
-          return;
-        }
-      }
     }
+    const mergedItems = Array.from(mergedItemsMap.values());
 
-    const prodIds = Array.from(new Set(data.items.map((i) => i.productId)));
+    const prodIds = Array.from(new Set(mergedItems.map((i) => i.productId)));
     const dbProducts = await prisma.product.findMany({
       where: { id: { in: prodIds }, tenantId, deletedAt: null },
       select: { id: true, price: true },
@@ -110,20 +81,110 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
       return;
     }
 
-    const resolvedItems = data.items.map((item) => {
-      const serverPrice = saleItemMap.get(item.productId)?.unitPrice ?? prodPriceMap.get(item.productId)!;
-      const subtotal = Math.round(serverPrice * item.quantity * 100) / 100;
-      return {
-        productId: item.productId,
-        ...(item.variantId ? { variantId: item.variantId } : {}),
-        quantity: item.quantity,
-        unitPrice: serverPrice,
-        subtotal,
-      };
-    });
-    const refundAmount = resolvedItems.reduce((a, b) => a + b.subtotal, 0);
+    // Validar que todas las variantes indicadas pertenezcan al producto y al tenant
+    const variantChecks = mergedItems.filter((i) => i.variantId);
+    if (variantChecks.length > 0) {
+      const dbVariants = await prisma.productVariant.findMany({
+        where: {
+          tenantId,
+          id: { in: variantChecks.map((v) => v.variantId!) },
+        },
+        select: { id: true, productId: true },
+      });
+      const varMap = new Map(dbVariants.map((v) => [v.id, v.productId]));
+      for (const vc of variantChecks) {
+        if (varMap.get(vc.variantId!) !== vc.productId) {
+          res.status(400).json({ error: 'Una de las variantes no corresponde al producto indicado' });
+          return;
+        }
+      }
+    }
 
-    const { created: returnRecord, emittedVoucher } = await prisma.$transaction(async (tx) => {
+    const { created: returnRecord, emittedVoucher, refundAmount, resolvedItems } = await prisma.$transaction(async (tx) => {
+      if (data.saleId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`return_sale:${tenantId}:${data.saleId}`}))`;
+      }
+
+      let saleCashPaid = 0;
+      const saleItemMap = new Map<string, { quantity: number; effectiveUnitPrice: number }>();
+
+      if (data.saleId) {
+        const sale = await tx.sale.findFirst({
+          where: { id: data.saleId, tenantId, deletedAt: null },
+          include: { items: true, payments: true },
+        });
+        if (!sale) {
+          throw new Error('La venta referenciada no pertenece a este comercio');
+        }
+
+        // Calcular efectivo real cobrado (soporta pagos mixtos y legacy)
+        if (sale.payments && sale.payments.length > 0) {
+          saleCashPaid = sale.payments
+            .filter((p) => p.method === 'CASH')
+            .reduce((acc, p) => acc + Number(p.amount), 0);
+        } else if (sale.paymentMethod === 'CASH') {
+          saleCashPaid = Number(sale.total);
+        }
+
+        // Factor de descuento prorrateado para no devolver más de lo efectivamente cobrado
+        const grossItemsSum = sale.items.reduce((acc, si) => acc + Number(si.subtotal), 0);
+        const saleTotal = Number(sale.total);
+        const discountRatio = grossItemsSum > 0 && saleTotal < grossItemsSum
+          ? Math.max(0, Math.min(1, saleTotal / grossItemsSum))
+          : 1;
+
+        for (const si of sale.items) {
+          const prev = saleItemMap.get(si.productId);
+          const effectiveUnitPrice = Math.round(Number(si.unitPrice) * discountRatio * 100) / 100;
+          saleItemMap.set(si.productId, {
+            quantity: (prev?.quantity ?? 0) + si.quantity,
+            effectiveUnitPrice,
+          });
+        }
+
+        const priorReturns = await tx.return.findMany({
+          where: { tenantId, saleId: data.saleId, deletedAt: null },
+          include: { items: true },
+        });
+        const returnedQty = new Map<string, number>();
+        for (const pr of priorReturns) {
+          for (const ri of pr.items) {
+            returnedQty.set(ri.productId, (returnedQty.get(ri.productId) ?? 0) + ri.quantity);
+          }
+        }
+
+        // Agrupar solicitud por productId (puede haber múltiples variantes del mismo producto)
+        const requestedByProduct = new Map<string, number>();
+        for (const item of mergedItems) {
+          requestedByProduct.set(item.productId, (requestedByProduct.get(item.productId) ?? 0) + item.quantity);
+        }
+        for (const [productId, reqQty] of requestedByProduct.entries()) {
+          const sold = saleItemMap.get(productId);
+          if (!sold) {
+            throw new Error('Uno de los productos no corresponde a la venta referenciada');
+          }
+          const alreadyReturned = returnedQty.get(productId) ?? 0;
+          if (alreadyReturned + reqQty > sold.quantity) {
+            throw new Error(
+              `La cantidad a devolver excede lo vendido disponible (máximo: ${Math.max(0, sold.quantity - alreadyReturned)})`,
+            );
+          }
+        }
+      }
+
+      const resolvedItems = mergedItems.map((item) => {
+        const serverPrice = saleItemMap.get(item.productId)?.effectiveUnitPrice ?? prodPriceMap.get(item.productId)!;
+        const subtotal = Math.round(serverPrice * item.quantity * 100) / 100;
+        return {
+          productId: item.productId,
+          ...(item.variantId ? { variantId: item.variantId } : {}),
+          quantity: item.quantity,
+          unitPrice: serverPrice,
+          subtotal,
+        };
+      });
+      const refundAmount = Math.round(resolvedItems.reduce((a, b) => a + b.subtotal, 0) * 100) / 100;
+
       for (const ri of resolvedItems) {
         if (ri.variantId) {
           await tx.productVariant.updateMany({
@@ -186,7 +247,8 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
         });
       }
 
-      if (data.refundDestination === 'CASH' && salePaymentMethod === 'CASH' && refundAmount > 0) {
+      const cashOutAmount = data.saleId ? Math.min(refundAmount, saleCashPaid) : refundAmount;
+      if (data.refundDestination === 'CASH' && cashOutAmount > 0) {
         const openReg = await tx.cashRegister.findFirst({
           where: { tenantId, status: 'OPEN' },
           orderBy: { openedAt: 'desc' },
@@ -197,14 +259,14 @@ router.post('/', requirePermission('void_item'), async (req: Request, res: Respo
             data: {
               cashRegisterId: openReg.id,
               type: 'OUT',
-              amount: refundAmount,
+              amount: Math.round(cashOutAmount * 100) / 100,
               description: `Devolución #${created.id.slice(-6)}${data.saleId ? ` (Venta ${data.saleId.slice(-6)})` : ''}`,
             },
           });
         }
       }
 
-      return { created, emittedVoucher };
+      return { created, emittedVoucher, refundAmount, resolvedItems };
     });
 
     await prisma.auditLog.create({

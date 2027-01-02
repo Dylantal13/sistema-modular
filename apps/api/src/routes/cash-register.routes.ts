@@ -359,30 +359,37 @@ router.post('/open', requirePermission('manage_cash'), async (req: Request, res:
       resolvedTerminalName = defaultTerm.name;
     }
 
-    // Solo bloqueamos si ESA terminal específica ya está abierta
-    const existing = await prisma.cashRegister.findFirst({
-      where: { tenantId, terminalId: resolvedTerminalId, status: 'OPEN' },
+    // Lock transaccional por (tenantId, terminalId) para impedir doble apertura simultánea
+    const register = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cash_open:${tenantId}:${resolvedTerminalId}`}))`;
+      const existing = await tx.cashRegister.findFirst({
+        where: { tenantId, terminalId: resolvedTerminalId, status: 'OPEN' },
+        select: { id: true },
+      });
+      if (existing) {
+        return null;
+      }
+      return tx.cashRegister.create({
+        data: {
+          tenantId,
+          terminalId: resolvedTerminalId,
+          terminalName: resolvedTerminalName,
+          openedById: userId,
+          openingAmount,
+          notes,
+        },
+        include: {
+          terminal: { select: { id: true, name: true, code: true } },
+          openedBy: { select: { name: true } },
+          movements: true,
+        },
+      });
     });
-    if (existing) {
+
+    if (!register) {
       res.status(409).json({ error: `La caja "${resolvedTerminalName}" ya tiene un turno abierto.` });
       return;
     }
-
-    const register = await prisma.cashRegister.create({
-      data: {
-        tenantId,
-        terminalId: resolvedTerminalId,
-        terminalName: resolvedTerminalName,
-        openedById: userId,
-        openingAmount,
-        notes,
-      },
-      include: {
-        terminal: { select: { id: true, name: true, code: true } },
-        openedBy: { select: { name: true } },
-        movements: true,
-      },
-    });
 
     await prisma.auditLog.create({
       data: {
@@ -451,16 +458,26 @@ router.post('/:id/close', requirePermission('manage_cash'), async (req: Request,
     const expectedAmount = Math.round((Number(register.openingAmount) + salesTotal + movIn - movOut) * 100) / 100;
     const difference = Math.round((closingAmount - expectedAmount) * 100) / 100;
 
-    const closed = await prisma.cashRegister.update({
-      where: { id: register.id },
-      data: { closedById: userId, closingAmount, expectedAmount, difference, notes, status: 'CLOSED', closedAt: new Date() },
-      include: {
-        terminal: { select: { id: true, name: true, code: true } },
-        openedBy: { select: { name: true } },
-        closedBy: { select: { name: true } },
-        movements: true,
-      },
+    const closed = await prisma.$transaction(async (tx) => {
+      const claim = await tx.cashRegister.updateMany({
+        where: { id: register.id, tenantId, status: 'OPEN' },
+        data: { closedById: userId, closingAmount, expectedAmount, difference, notes, status: 'CLOSED', closedAt: new Date() },
+      });
+      if (claim.count === 0) return null;
+      return tx.cashRegister.findUnique({
+        where: { id: register.id },
+        include: {
+          terminal: { select: { id: true, name: true, code: true } },
+          openedBy: { select: { name: true } },
+          closedBy: { select: { name: true } },
+          movements: true,
+        },
+      });
     });
+    if (!closed) {
+      res.status(409).json({ error: 'Esta caja ya fue cerrada concurrentemente.' });
+      return;
+    }
 
     await prisma.auditLog.create({
       data: {

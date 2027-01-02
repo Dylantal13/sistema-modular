@@ -26,7 +26,7 @@ export async function deductRecipeIngredientsTx(
   if (productIds.length === 0) return { deductedCount: 0, lowStockWarnings: [] };
 
   const recipes = await tx.recipeIngredient.findMany({
-    where: { tenantId, productId: { in: productIds } },
+    where: { tenantId, productId: { in: productIds }, ingredient: { deletedAt: null } },
     include: {
       ingredient: {
         select: {
@@ -74,14 +74,15 @@ export async function deductRecipeIngredientsTx(
   let deductedCount = 0;
 
   for (const [ingredientId, info] of usageByIngredient.entries()) {
-    // Stock en DB es entero (redondeamos hacia arriba el consumo fraccionado para no sub-descontar)
-    const decrementUnits = Math.max(1, Math.ceil(info.consume));
-    const nextStock = info.currentStock - decrementUnits;
+    // Stock en DB es Decimal(12,3): respetamos consumo exacto redondeado a 3 decimales
+    const decrementUnits = Math.round(info.consume * 1000) / 1000;
+    if (decrementUnits <= 0) continue;
+    const nextStock = Math.round((info.currentStock - decrementUnits) * 1000) / 1000;
 
     if (!info.allowNegative) {
       // Descuento atómico condicional para evitar TOCTOU en insumos
       const res = await tx.product.updateMany({
-        where: { id: ingredientId, tenantId, stock: { gte: decrementUnits } },
+        where: { id: ingredientId, tenantId, deletedAt: null, stock: { gte: decrementUnits } },
         data: { stock: { decrement: decrementUnits } },
       });
       if (res.count === 0) {
@@ -103,6 +104,46 @@ export async function deductRecipeIngredientsTx(
   }
 
   return { deductedCount, lowStockWarnings };
+}
+
+/**
+ * Repone atómicamente los insumos de receta/escandallo cuando se anula una venta.
+ */
+export async function restoreRecipeIngredientsTx(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  soldItems: Array<{ productId: string; unitsSold: number }>,
+): Promise<void> {
+  const productIds = Array.from(new Set(soldItems.map((i) => i.productId)));
+  if (productIds.length === 0) return;
+
+  const recipes = await tx.recipeIngredient.findMany({
+    where: { tenantId, productId: { in: productIds }, ingredient: { deletedAt: null } },
+    include: {
+      ingredient: { select: { id: true, isService: true } },
+    },
+  });
+  if (recipes.length === 0) return;
+
+  const restoreByIngredient = new Map<string, number>();
+  for (const sold of soldItems) {
+    const itemRecipes = recipes.filter((r) => r.productId === sold.productId);
+    for (const r of itemRecipes) {
+      if (r.ingredient.isService) continue;
+      const qty = Number(r.quantity) * sold.unitsSold;
+      if (qty <= 0) continue;
+      restoreByIngredient.set(r.ingredientId, (restoreByIngredient.get(r.ingredientId) ?? 0) + qty);
+    }
+  }
+
+  for (const [ingredientId, qty] of restoreByIngredient.entries()) {
+    const incrementUnits = Math.round(qty * 1000) / 1000;
+    if (incrementUnits <= 0) continue;
+    await tx.product.updateMany({
+      where: { id: ingredientId, tenantId, deletedAt: null },
+      data: { stock: { increment: incrementUnits } },
+    });
+  }
 }
 
 /**

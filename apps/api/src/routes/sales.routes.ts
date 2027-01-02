@@ -8,7 +8,7 @@ import { validateIdempotencyKey } from '../lib/idempotency';
 import { realtimeBus } from '../lib/realtime';
 import { getApprovedNetworkTenantIds, publishNetworkRealtime, detectSharedInventoryNeeds } from '../lib/franchise-network';
 import { deductProductStockTx, deductPurchaseLotsFefoTx, restoreProductStockTx, StockValidationError } from '../lib/menu-stock';
-import { deductRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
+import { deductRecipeIngredientsTx, restoreRecipeIngredientsTx, RecipeStockError } from '../lib/recipe-stock';
 import { applyLoyaltyForSaleTx, reverseLoyaltyForSaleTx } from '../services/loyalty.service';
 import { requirePermission } from '../lib/permissions';
 
@@ -163,30 +163,54 @@ const pendingOrderSchema = z.object({
 router.post('/pending-order', async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
+    const subscription = await prisma.subscription.findUnique({ where: { tenantId }, select: { hasPOS: true } });
+    if (!subscription?.hasPOS) {
+      res.status(403).json({ error: 'El módulo POS no está habilitado en su plan' });
+      return;
+    }
     const body = pendingOrderSchema.parse(req.body);
 
     const { tenantIds: networkTenantIds } = await getApprovedNetworkTenantIds(tenantId);
     const productIds = Array.from(new Set(body.items.map((i) => i.productId)));
     const dbProducts = await prisma.product.findMany({
-      where: { id: { in: productIds }, tenantId: { in: networkTenantIds }, deletedAt: null },
-      select: { id: true, name: true },
+      where: { id: { in: productIds }, tenantId: { in: networkTenantIds }, isActive: true, deletedAt: null },
+      select: { id: true, name: true, price: true },
     });
-    const prodMap = new Map(dbProducts.map((p) => [p.id, p.name]));
+    if (dbProducts.length !== productIds.length) {
+      res.status(400).json({ error: 'Uno o más productos no existen o están inactivos' });
+      return;
+    }
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+    let canOverridePrice = req.user?.role !== 'EMPLOYEE';
+    if (!canOverridePrice) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { permissions: true, isActive: true },
+      });
+      canOverridePrice = Boolean(dbUser?.isActive && dbUser.permissions.includes('apply_discount'));
+    }
+    if (!canOverridePrice && (body.discount || 0) > 0) {
+      res.status(403).json({ error: 'No tenés permiso para aplicar descuentos.' });
+      return;
+    }
 
     const orderItemsJson = body.items.map((it) => {
-      const subtotal = Math.round(it.quantity * it.unitPrice * 100) / 100;
+      const dbProd = prodMap.get(it.productId)!;
+      const unitPrice = canOverridePrice ? it.unitPrice : Number(dbProd.price);
+      const subtotal = Math.round(it.quantity * unitPrice * 100) / 100;
       return {
         productId: it.productId,
-        name: prodMap.get(it.productId) ?? it.name ?? 'Producto',
+        name: dbProd.name,
         quantity: it.quantity,
-        unitPrice: it.unitPrice,
+        unitPrice,
         subtotal,
       };
     });
 
     const itemsSum = orderItemsJson.reduce((acc, i) => acc + i.subtotal, 0);
     const deliveryFee = body.orderType === 'DELIVERY' ? (body.deliveryFee || 0) : 0;
-    const total = Math.max(0, itemsSum + deliveryFee - (body.discount || 0));
+    const total = Math.max(0, Math.round((itemsSum + deliveryFee - (body.discount || 0)) * 100) / 100);
 
     const linkedClient = body.clientId
       ? await prisma.client.findFirst({
@@ -195,42 +219,45 @@ router.post('/pending-order', async (req: Request, res: Response) => {
         })
       : null;
 
-    const lastOrder = await prisma.menuOrder.findFirst({
-      where: { tenantId },
-      orderBy: { orderNumber: 'desc' },
-      select: { orderNumber: true },
-    });
-    const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
-
     const sharedCheck = await detectSharedInventoryNeeds(
       tenantId,
       body.items.map((it) => ({ productId: it.productId, quantity: it.quantity, name: it.name })),
     );
 
-    const created = await prisma.menuOrder.create({
-      data: {
-        tenantId,
-        orderNumber: nextNum,
-        orderType: body.orderType,
-        customerName: linkedClient?.name || 'Cliente (POS)',
-        customerPhone: linkedClient?.phone || null,
-        deliveryAddress:
-          body.orderType === 'DELIVERY'
-            ? (body.deliveryAddress?.trim() || linkedClient?.address || null)
-            : null,
-        deliveryFee: deliveryFee > 0 ? deliveryFee : 0,
-        clientId: body.clientId || null,
-        status: 'PENDING',
-        items: orderItemsJson,
-        total,
-        requiresSharedInventory: sharedCheck.requiresSharedInventory,
-        sharedInventoryDetails: sharedCheck.requiresSharedInventory ? (sharedCheck.sharedInventoryDetails as any) : undefined,
-        notes: body.notes?.trim()
-          ? `Cobrar al entregar · ${body.notes.trim()}`
-          : 'Cobrar al entregar (pendiente de pago)',
-        saleId: null,
-      },
-      select: { id: true, orderNumber: true, total: true, requiresSharedInventory: true },
+    const created = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_num:${tenantId}`}))`;
+      const lastOrder = await tx.menuOrder.findFirst({
+        where: { tenantId },
+        orderBy: { orderNumber: 'desc' },
+        select: { orderNumber: true },
+      });
+      const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
+
+      return tx.menuOrder.create({
+        data: {
+          tenantId,
+          orderNumber: nextNum,
+          orderType: body.orderType,
+          customerName: linkedClient?.name || 'Cliente (POS)',
+          customerPhone: linkedClient?.phone || null,
+          deliveryAddress:
+            body.orderType === 'DELIVERY'
+              ? (body.deliveryAddress?.trim() || linkedClient?.address || null)
+              : null,
+          deliveryFee: deliveryFee > 0 ? deliveryFee : 0,
+          clientId: linkedClient ? body.clientId! : null,
+          status: 'PENDING',
+          items: orderItemsJson,
+          total,
+          requiresSharedInventory: sharedCheck.requiresSharedInventory,
+          sharedInventoryDetails: sharedCheck.requiresSharedInventory ? (sharedCheck.sharedInventoryDetails as any) : undefined,
+          notes: body.notes?.trim()
+            ? `Cobrar al entregar · ${body.notes.trim()}`
+            : 'Cobrar al entregar (pendiente de pago)',
+          saleId: null,
+        },
+        select: { id: true, orderNumber: true, total: true, requiresSharedInventory: true },
+      });
     });
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: created.id, actorId: userId });
@@ -274,9 +301,10 @@ router.post('/', async (req: Request, res: Response) => {
 
     const body = createSaleSchema.parse(req.body);
 
-    // Control anti-robo hormiga: exigir permiso 'apply_discount' si un EMPLOYEE aplica descuento o precio manual
+    // Control anti-robo hormiga: exigir permiso 'apply_discount' si un EMPLOYEE aplica descuento, precio manual o recargo negativo
     const hasCustomPrice = body.items.some((i) => i.customPrice !== undefined);
-    if ((body.discount > 0 || hasCustomPrice) && req.user?.role === 'EMPLOYEE') {
+    const hasNegativeSurcharge = Boolean(body.payments?.some((p) => Number(p.surchargeAmount ?? 0) < 0 || Number(p.surchargePct ?? 0) < 0));
+    if ((body.discount > 0 || hasCustomPrice || hasNegativeSurcharge) && req.user?.role === 'EMPLOYEE') {
       const dbUser = await prisma.user.findUnique({
         where: { id: userId },
         select: { permissions: true, isActive: true },
@@ -399,7 +427,11 @@ router.post('/', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'El descuento no puede superar el subtotal de la venta' });
       return;
     }
-    const total = Math.max(0, Math.round((subtotalSum - body.discount) * 100) / 100);
+    const deliveryFeeApplied =
+      body.sendToOrders && body.orderType === 'DELIVERY' && body.deliveryFee && body.deliveryFee > 0
+        ? Math.round(body.deliveryFee * 100) / 100
+        : 0;
+    const total = Math.max(0, Math.round((subtotalSum + deliveryFeeApplied - body.discount) * 100) / 100);
     const sanitizedNotes = sanitizeTextOrNull(body.notes ?? null);
 
     // Resolver caja activa para atribución Multi-Caja
@@ -470,6 +502,7 @@ router.post('/', async (req: Request, res: Response) => {
       const shouldSendToOrders = Boolean(body.sendToOrders && !body.tableSessionId);
 
       if (shouldSendToOrders) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_num:${tenantId}`}))`;
         const [lastOrder, lastTurn] = await Promise.all([
           tx.menuOrder.findFirst({
             where: { tenantId },
@@ -491,10 +524,17 @@ router.post('/', async (req: Request, res: Response) => {
           select: { posTurnEnabled: true },
         });
         if (body.assignTurn === true || tenantCfg?.posTurnEnabled) {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pos_turn:${tenantId}`}))`;
+          // Inicio del día en hora argentina (-03:00) para evitar reseteo a las 21:00 ART
+          const arDateStr = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Argentina/Buenos_Aires',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(new Date());
+          const todayArt = new Date(`${arDateStr}T00:00:00.000-03:00`);
           const lastTurn = await tx.sale.findFirst({
-            where: { tenantId, createdAt: { gte: today }, turnNumber: { not: null } },
+            where: { tenantId, createdAt: { gte: todayArt }, turnNumber: { not: null } },
             orderBy: { turnNumber: 'desc' },
             select: { turnNumber: true },
           });
@@ -569,7 +609,7 @@ router.post('/', async (req: Request, res: Response) => {
         });
 
         const totalDiscount = body.discount + loyaltyResult.rewardDiscount;
-        finalTotal = Math.max(0, saleSubtotal - totalDiscount);
+        finalTotal = Math.max(0, Math.round((saleSubtotal + deliveryFeeApplied - totalDiscount) * 100) / 100);
 
         finalSale = await tx.sale.update({
           where: { id: createdSale.id },
@@ -636,7 +676,7 @@ router.post('/', async (req: Request, res: Response) => {
         const expectedWithSurcharge = Math.max(0, Math.round((finalTotal + surchargeTotal) * 100) / 100);
         const paidSum = Math.round(body.payments.reduce((acc, p) => acc + Number(p.amount), 0) * 100) / 100;
 
-        if (Math.abs(paidSum - expectedWithSurcharge) > 2) {
+        if (Math.abs(paidSum - expectedWithSurcharge) > 0.05) {
           throw new StockValidationError(
             `La suma de los pagos ($${paidSum.toFixed(2)}) no coincide con el total a cobrar ($${expectedWithSurcharge.toFixed(2)})`,
           );
@@ -662,15 +702,20 @@ router.post('/', async (req: Request, res: Response) => {
             if (!creditAcc) {
               throw new StockValidationError('El cliente seleccionado no tiene Cuenta Corriente habilitada');
             }
-            const nextBal = Math.round((Number(creditAcc.balance) + Number(pay.amount)) * 100) / 100;
-            if (Number(creditAcc.limit) > 0 && nextBal > Number(creditAcc.limit)) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit_acc:${creditAcc.id}`}))`;
+            const freshAcc = await tx.creditAccount.findUnique({ where: { id: creditAcc.id } });
+            if (!freshAcc) {
+              throw new StockValidationError('El cliente seleccionado no tiene Cuenta Corriente habilitada');
+            }
+            const nextBal = Math.round((Number(freshAcc.balance) + Number(pay.amount)) * 100) / 100;
+            if (Number(freshAcc.limit) > 0 && nextBal > Number(freshAcc.limit)) {
               throw new StockValidationError(
-                `El saldo ($${nextBal.toFixed(2)}) supera el límite de Cuenta Corriente ($${Number(creditAcc.limit).toFixed(2)})`,
+                `El saldo ($${nextBal.toFixed(2)}) supera el límite de Cuenta Corriente ($${Number(freshAcc.limit).toFixed(2)})`,
               );
             }
             await tx.creditAccount.update({
               where: { id: creditAcc.id },
-              data: { balance: nextBal },
+              data: { balance: { increment: pay.amount } },
             });
             await tx.creditMovement.create({
               data: {
@@ -866,6 +911,24 @@ router.delete('/:id', requirePermission('void_item'), async (req: Request, res: 
       }
     }
 
+    // Bloquear anulación si ya tiene devoluciones registradas o está emitiéndose en ARCA
+    const [existingReturn, activeBillingJob] = await Promise.all([
+      prisma.return.findFirst({ where: { tenantId, saleId: sale.id, deletedAt: null }, select: { id: true } }),
+      prisma.billingQueueItem.findFirst({ where: { tenantId, saleId: sale.id, status: 'processing' }, select: { id: true } }),
+    ]);
+    if (existingReturn) {
+      res.status(409).json({
+        error: 'No se puede anular una venta que ya tiene devoluciones registradas.',
+      });
+      return;
+    }
+    if (activeBillingJob || sale.invoiceStatus === 'EMITTING') {
+      res.status(409).json({
+        error: 'Esta venta está siendo facturada en ARCA en este instante. Esperá unos segundos y reintentá.',
+      });
+      return;
+    }
+
     const voided = await prisma.$transaction(async (tx) => {
       // Soft-delete atómico condicional para evitar TOCTOU y reposición doble de stock
       const updated = await tx.sale.updateMany({
@@ -874,6 +937,12 @@ router.delete('/:id', requirePermission('void_item'), async (req: Request, res: 
       });
       if (updated.count === 0) return false;
 
+      // Cancelar ítems pendientes en cola ARCA para esta venta
+      await tx.billingQueueItem.updateMany({
+        where: { tenantId, saleId: req.params.id, status: 'pending' },
+        data: { status: 'failed', lastError: 'Venta anulada antes de emitir comprobante' },
+      });
+
       await tx.saleItem.updateMany({
         where: { saleId: req.params.id },
         data: { deletedAt: new Date() },
@@ -881,7 +950,7 @@ router.delete('/:id', requirePermission('void_item'), async (req: Request, res: 
 
       const saleItemsToRestore = await tx.saleItem.findMany({
         where: { saleId: req.params.id },
-        select: { productId: true, variantId: true, quantity: true },
+        select: { productId: true, variantId: true, quantity: true, weightQuantity: true },
       });
       for (const si of saleItemsToRestore) {
         if (si.variantId) {
@@ -892,6 +961,45 @@ router.delete('/:id', requirePermission('void_item'), async (req: Request, res: 
         }
       }
       await restoreProductStockTx(tx, tenantId, saleItemsToRestore);
+
+      // Si el comercio usa Recetas/Escandallos, reponer también insumos descontados
+      const recipeCfg = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { recipesEnabled: true },
+      });
+      if (recipeCfg?.recipesEnabled) {
+        await restoreRecipeIngredientsTx(
+          tx,
+          tenantId,
+          saleItemsToRestore.map((si) => ({
+            productId: si.productId,
+            unitsSold: si.weightQuantity != null ? Number(si.weightQuantity) : si.quantity,
+          })),
+        );
+      }
+
+      // Revertir cargos en Cuenta Corriente asociados a esta venta
+      const creditCharges = await tx.creditMovement.findMany({
+        where: { saleId: req.params.id, type: 'CHARGE' },
+        select: { creditAccountId: true, amount: true },
+      });
+      for (const ch of creditCharges) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit_acc:${ch.creditAccountId}`}))`;
+        await tx.creditAccount.update({
+          where: { id: ch.creditAccountId },
+          data: { balance: { decrement: ch.amount } },
+        });
+        await tx.creditMovement.create({
+          data: {
+            creditAccountId: ch.creditAccountId,
+            type: 'PAYMENT',
+            amount: ch.amount,
+            saleId: req.params.id,
+            description: `Reversión por anulación de Venta #${req.params.id.slice(-6).toUpperCase()}`,
+          } as any,
+        });
+      }
+
       // Reintegrar saldo de vales redimidos en esta venta
       const redemptions = await tx.voucherRedemption.findMany({
         where: { tenantId, saleId: req.params.id },

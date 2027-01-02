@@ -153,7 +153,7 @@ router.patch('/wholesale-bulk', requireAdmin, async (req: Request, res: Response
 });
 
 // GET /api/products/export — Must be before /:id to avoid collision
-router.get('/export', async (req: Request, res: Response) => {
+router.get('/export', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const products = await prisma.product.findMany({
@@ -767,6 +767,19 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       if (ars !== null) resolvedPrice = ars;
     }
     const { variants: rawVariants, priceOverrides: rawPriceOverrides, ...productFields } = data;
+    const normalizedSku = productFields.sku?.trim() || null;
+    const normalizedBarcode = productFields.barcode?.trim() || null;
+
+    // Validar FKs multi-tenant (categorías y proveedor)
+    if (productFields.categoryId) {
+      const cat = await prisma.category.findFirst({ where: { id: productFields.categoryId, tenantId }, select: { id: true } });
+      if (!cat) { res.status(400).json({ error: 'La categoría seleccionada no pertenece a este comercio' }); return; }
+    }
+    if (productFields.defaultSupplierId) {
+      const sup = await prisma.supplier.findFirst({ where: { id: productFields.defaultSupplierId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!sup) { res.status(400).json({ error: 'El proveedor seleccionado no pertenece a este comercio' }); return; }
+    }
+
     const useVariants = Boolean(!data.isService && data.hasVariants && rawVariants && rawVariants.length > 0);
     const totalVariantStock = useVariants
       ? rawVariants!.reduce((acc, v) => acc + Math.max(0, v.stock ?? 0), 0)
@@ -776,6 +789,8 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       const created = await tx.product.create({
         data: {
           ...productFields,
+          sku: normalizedSku,
+          barcode: normalizedBarcode,
           extraCategoryIds: Array.from(new Set((data.extraCategoryIds ?? []).filter((id) => id && id !== data.categoryId))),
           tenantId,
           scope: 'INVENTORY',
@@ -856,6 +871,10 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });
       return;
     }
+    if ((err as any)?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe un producto con ese SKU o código de barras en tu catálogo' });
+      return;
+    }
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });
@@ -873,6 +892,10 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
       roundTo:    z.enum(['none', '10', '50', '100']).optional().default('none'),
     });
     const { categoryId, scope, percentage, operation, field, roundTo } = schema.parse(req.body);
+    if (operation === 'decrease' && percentage >= 100) {
+      res.status(400).json({ error: 'La rebaja porcentual no puede ser igual o superior al 100% (máximo 99%)' });
+      return;
+    }
 
     const tenantFranchise = await prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -921,7 +944,7 @@ router.patch('/bulk-price', requireAdmin, async (req: Request, res: Response) =>
       return Math.round(clamped * 100) / 100;
     };
 
-    await Promise.all(
+    await prisma.$transaction(
       products.map((p) => {
         const newPrice = applyRound(Number(p.price) * multiplier);
         const newCostPrice =
@@ -1031,6 +1054,14 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
       }
     }
     const { variants: rawVariants, priceOverrides: rawPriceOverrides, ...productFields } = data;
+    if (productFields.categoryId) {
+      const cat = await prisma.category.findFirst({ where: { id: productFields.categoryId, tenantId }, select: { id: true } });
+      if (!cat) { res.status(400).json({ error: 'La categoría seleccionada no pertenece a este comercio' }); return; }
+    }
+    if (productFields.defaultSupplierId) {
+      const sup = await prisma.supplier.findFirst({ where: { id: productFields.defaultSupplierId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!sup) { res.status(400).json({ error: 'El proveedor seleccionado no pertenece a este comercio' }); return; }
+    }
     const nextIsService = data.isService ?? existing.isService;
     const nextHasVariants = nextIsService
       ? false
@@ -1042,6 +1073,8 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
 
     const cleanData = {
       ...productFields,
+      ...(productFields.sku !== undefined ? { sku: productFields.sku?.trim() || null } : {}),
+      ...(productFields.barcode !== undefined ? { barcode: productFields.barcode?.trim() || null } : {}),
       ...computedPricePatch,
       ...(data.hasVariants !== undefined || nextIsService ? { hasVariants: nextHasVariants } : {}),
       ...(totalVariantStock !== undefined ? { stock: totalVariantStock } : {}),
@@ -1160,6 +1193,10 @@ router.patch('/:id', requireAdmin, async (req: Request, res: Response) => {
   } catch (err: unknown) {
     if (err instanceof z.ZodError) {
       res.status(400).json({ error: 'Datos inválidos', details: err.errors });
+      return;
+    }
+    if ((err as any)?.code === 'P2002') {
+      res.status(409).json({ error: 'Ya existe otro producto con ese SKU o código de barras en tu catálogo' });
       return;
     }
     res.status(500).json({ error: 'Error interno del servidor' });
@@ -1281,7 +1318,11 @@ router.put('/:id/recipe', requireAdmin, async (req: Request, res: Response) => {
     if (!product) { res.status(404).json({ error: 'Producto no encontrado' }); return; }
 
     const { ingredients } = recipeSaveSchema.parse(req.body);
-    const validIngredients = ingredients.filter((i) => i.ingredientId !== product.id);
+    if (ingredients.some((i) => i.ingredientId === product.id)) {
+      res.status(400).json({ error: 'Un producto no puede ser insumo de sí mismo' });
+      return;
+    }
+    const validIngredients = ingredients;
     const ingIds = Array.from(new Set(validIngredients.map((i) => i.ingredientId)));
     if (ingIds.length > 0) {
       const found = await prisma.product.findMany({
@@ -1291,6 +1332,31 @@ router.put('/:id/recipe', requireAdmin, async (req: Request, res: Response) => {
       if (found.length !== ingIds.length) {
         res.status(400).json({ error: 'Uno o más insumos no existen en tu catálogo' });
         return;
+      }
+
+      // Detección de ciclos multi-salto (A -> B -> C -> A)
+      const existingEdges = await prisma.recipeIngredient.findMany({
+        where: { tenantId, productId: { not: product.id } },
+        select: { productId: true, ingredientId: true },
+      });
+      const adj = new Map<string, string[]>();
+      for (const e of existingEdges) {
+        const list = adj.get(e.productId) ?? [];
+        list.push(e.ingredientId);
+        adj.set(e.productId, list);
+      }
+      adj.set(product.id, ingIds);
+      const visited = new Set<string>();
+      const stack = [...ingIds];
+      while (stack.length > 0) {
+        const curr = stack.pop()!;
+        if (curr === product.id) {
+          res.status(400).json({ error: 'No se puede guardar la receta porque genera una referencia circular entre productos.' });
+          return;
+        }
+        if (visited.has(curr)) continue;
+        visited.add(curr);
+        for (const nxt of adj.get(curr) ?? []) stack.push(nxt);
       }
       const totalCost = validIngredients.reduce((s, item) => {
         const ref = found.find((f) => f.id === item.ingredientId);

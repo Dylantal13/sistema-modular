@@ -170,15 +170,17 @@ export async function restoreProductStockTx(
     if (!product) continue;
 
     if (product.scope === 'MENU' && product.trackMenuStock) {
-      const current = product.menuStock ?? 0;
-      const nextStock = current + quantity;
-      await tx.product.update({
+      const updated = await tx.product.update({
         where: { id: product.id },
-        data: {
-          menuStock: nextStock,
-          ...(current <= 0 && nextStock > 0 && !product.isAvailable ? { isAvailable: true } : {}),
-        },
+        data: { menuStock: { increment: quantity } },
+        select: { menuStock: true, isAvailable: true },
       });
+      if ((updated.menuStock ?? 0) > 0 && !updated.isAvailable) {
+        await tx.product.update({
+          where: { id: product.id },
+          data: { isAvailable: true },
+        });
+      }
     } else if (product.scope !== 'MENU' && !product.isService) {
       await tx.product.update({
         where: { id: product.id },
@@ -213,6 +215,7 @@ export async function deductPurchaseLotsFefoTx(
     where: {
       productId: { in: productIds },
       remainingQuantity: { gt: 0 },
+      purchase: { deletedAt: null },
       OR: [{ lotNumber: { not: null } }, { expiryDate: { not: null } }],
     },
     select: { id: true, productId: true, remainingQuantity: true, expiryDate: true, purchase: { select: { purchaseDate: true, createdAt: true } } },
@@ -250,7 +253,10 @@ export async function deductPurchaseLotsFefoTx(
       const nextRem = Math.max(0, Math.round((avail - take) * 1000) / 1000);
       await tx.purchaseItem.update({
         where: { id: lot.id },
-        data: { remainingQuantity: nextRem },
+        data: {
+          remainingQuantity: nextRem,
+          ...(nextRem <= 0.0001 ? { isDepleted: true } : {}),
+        },
       });
       remaining = Math.round((remaining - take) * 1000) / 1000;
     }
