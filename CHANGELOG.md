@@ -45,6 +45,12 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `fix(pedidos,deposito): al cancelar un pedido, quitarlo de su Hoja de Depósito (y cancelar la hoja automáticamente si era el único pedido)` (04:07) — Sincronización automática entre cancelación de pedidos y hojas de depósito
+- **API (`apps/api/src/routes/menu.routes.ts`):** al cancelar un pedido (`status = 'CANCELLED'`), se eliminan sus paradas pendientes de reparto y se revisa su `depositBatchId`:
+  - Si la hoja tiene otros pedidos activos, se desvincula el pedido cancelado (`depositBatchId = null`) para sacarlo de las hojas de depósito activas.
+  - Si era el único pedido activo de esa hoja, la `DepositBatch` se marca automáticamente como **`CANCELLED`** (pasa a Historial y desaparece de las hojas activas de los empleados).
+- **Archivos:** `apps/api/src/routes/menu.routes.ts`, `CHANGELOG.md`.
+
 ### `style(proveedores): tarjetas individuales separadas y barra de acciones limpia en mobile y desktop` (04:05) — Proveedores bien diferenciados y sin botones apilados
 - **Proveedores (`apps/web/src/app/(dashboard)/proveedores/page.tsx`):** reemplazado el contenedor único con `divide-y` por tarjetas individuales separadas (`grid grid-cols-1 lg:grid-cols-2 gap-3`, `rounded-2xl border border-ivory/15 shadow-sm`), con **Editar** y **Eliminar** compactos en la esquina superior derecha y una fila limpia abajo para **Cta. Cte.**, **Historial**, **Portal Link** y **WhatsApp**.
 - **Archivos:** `apps/web/src/app/(dashboard)/proveedores/page.tsx`, `CHANGELOG.md`.

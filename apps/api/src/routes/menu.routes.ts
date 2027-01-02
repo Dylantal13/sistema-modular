@@ -2331,11 +2331,30 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
         }
       }
 
+      let shouldDetachBatch = false;
+      let shouldCancelBatch = false;
+      if (status === 'CANCELLED' && existing.depositBatchId) {
+        const remainingActive = await tx.menuOrder.count({
+          where: {
+            tenantId,
+            depositBatchId: existing.depositBatchId,
+            id: { not: existing.id },
+            status: { not: 'CANCELLED' },
+          },
+        });
+        if (remainingActive === 0) {
+          shouldCancelBatch = true;
+        } else {
+          shouldDetachBatch = true;
+        }
+      }
+
       const updatedRow = await tx.menuOrder.update({
         where: { id: existing.id },
         data: {
           status,
           ...(status === 'CANCELLED' && existing.stockDeducted ? { stockDeducted: false } : {}),
+          ...(shouldDetachBatch ? { depositBatchId: null } : {}),
           ...(status === 'CANCELLED'
             ? {
                 cancelledByName,
@@ -2361,6 +2380,19 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
           }
         }
       } else if (status === 'CANCELLED') {
+        await tx.deliveryRouteStop.deleteMany({
+          where: { tenantId, orderId: existing.id },
+        });
+        if (shouldCancelBatch && existing.depositBatchId) {
+          await tx.depositBatch.updateMany({
+            where: { id: existing.depositBatchId, tenantId, status: { not: 'CANCELLED' } },
+            data: {
+              status: 'CANCELLED',
+              closedAt: new Date(),
+              closedByName: cancelledByName ?? 'Administrador',
+            },
+          });
+        }
         await reverseLoyaltyForMenuOrderTx(tx, {
           tenantId,
           menuOrderId: existing.id,
