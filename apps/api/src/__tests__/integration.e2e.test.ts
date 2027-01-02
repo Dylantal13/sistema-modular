@@ -431,7 +431,7 @@ test('SEG-04: Inputs inválidos y maliciosos son rechazados por el servidor (400
   });
   assert.equal(badAvatar.status, 400);
 
-  // Cambio de email sin contraseña actual (400) o con contraseña incorrecta (401)
+  // Cambio de email sin contraseña actual (400) o con contraseña incorrecta (400 INVALID_CURRENT_PASSWORD para no disparar logout en el interceptor 401)
   const emailWithoutPass = await req('PATCH', '/api/auth/profile', {
     token: ctx.adminAToken,
     body: { email: 'nuevo@alfa.com' },
@@ -442,7 +442,8 @@ test('SEG-04: Inputs inválidos y maliciosos son rechazados por el servidor (400
     token: ctx.adminAToken,
     body: { email: 'nuevo@alfa.com', currentPassword: 'WrongPassword!' },
   });
-  assert.equal(emailWrongPass.status, 401);
+  assert.equal(emailWrongPass.status, 400);
+  assert.equal(emailWrongPass.data?.code, 'INVALID_CURRENT_PASSWORD');
 });
 
 // ═══════════════════════════════════════════════════════════════════════════

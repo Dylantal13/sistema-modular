@@ -45,6 +45,10 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `test(api): alinear SEG-04 con HTTP 400 INVALID_CURRENT_PASSWORD en PATCH /api/auth/profile` (04:58) — Suite E2E 19/19 en verde en GitHub Actions
+- **Tests E2E (`apps/api/src/__tests__/integration.e2e.test.ts`):** actualizado el caso `SEG-04` para esperar `400` + `code: 'INVALID_CURRENT_PASSWORD'` cuando la contraseña actual es incorrecta en `PATCH /api/auth/profile` (comportamiento introducido en Oleada 1 para evitar que el interceptor 401 cierre la sesión del usuario).
+- **Archivos:** `apps/api/src/__tests__/integration.e2e.test.ts`, `CHANGELOG.md`.
+
 ### `fix(ux,billing,cash,inventory,suppliers): Oleada 4 auditoría de casos borde — confirmaciones suaves en Caja/Inventario, CUIT Módulo 11 en UI y limpieza en Proveedores/Listas de Precios` (04:55) — Protección ante errores operativos y limpieza de referencias
 - **Listas de Precios (`apps/api/src/routes/price-lists.routes.ts`):** `DELETE /api/price-lists/:id` limpia en transacción las referencias huérfanas en Clientes (`defaultPriceListId`), Rutas y Paradas (`priceListId` / `priceListName`) antes de eliminar la lista.
 - **Pagos a Proveedores (`apps/api/src/routes/suppliers.routes.ts`):** `POST /api/suppliers/:id/payments` devuelve `400` claro si se tilda `deductFromCash` en efectivo sin caja abierta (en vez de ignorarlo silenciosamente) y devuelve `overpaymentAmount` si el monto supera la deuda pendiente.
