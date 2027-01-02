@@ -45,6 +45,17 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `feat(inventario,deposito,pedidos): formulario de Producto ordenado con gestor de ubicaciones (renombrar/reemplazo masivo), Hoja de Ruta simplificada, Etiquetas en Pesables/No Pesables/Verificación y Nuevo Pedido full-viewport` (04:00) — Flujo de Inventario y Depósito más rápido y limpio
+- **Nuevo Pedido (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** ocupa el 100% del viewport en mobile y tablets (`h-[100dvh] rounded-none p-0`), manteniendo modal centrado en escritorio (`lg+`).
+- **Crear/Editar Producto y Ubicaciones (`apps/api/src/routes/products.routes.ts`, `apps/web/src/components/inventory/StorageLocationsModal.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`):**
+  - Movidos **Proveedor habitual** y **Ubicación en local / depósito** a la pestaña **Básico**.
+  - Eliminada la tarjeta de Ubicaciones de Configuración y centralizada la gestión (**agregar, renombrar sincronizando productos y eliminar con aviso de productos afectados + reemplazo masivo**) en el botón **`Gestionar`** dentro de Inventario.
+  - Eliminados el campo **Otros impuestos** y el switch heredado **Pieza pesable** en la pestaña **Precio**; **"Balanza y exhibición por kg"** quedó como desplegable opcional cerrado por defecto abajo del todo (incluyendo la cota máxima para `Pieza`).
+- **Hoja de Ruta y Etiquetas (`apps/web/src/components/routes/RouteLogisticsModal.tsx`):**
+  - **Etiquetas** ahora está disponible en **Hoja de Pesables**, **Hoja de No Pesables** (visible para empleados de depósito) y **Verificación** (lote completo e individual por pedido).
+  - **Hoja de Ruta** simplificada: solo **`Imprimir A4`** + **`Importar hoja`**, una **`✕` chica** arriba a la derecha para cancelar la hoja (solo Admin, doble confirmación) y tarjetas de pedido más limpias sin `Historial` ni `Etiqueta`.
+- **Archivos:** `apps/api/src/routes/products.routes.ts`, `apps/web/src/components/inventory/StorageLocationsModal.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/settings/page.tsx`, `apps/web/src/components/routes/RouteLogisticsModal.tsx`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `CHANGELOG.md`.
+
 ### `feat(proveedores,pos,deposito): venta con stock negativo configurable por proveedor (reemplaza Operaciones) y discriminación por pedido/cliente en Pesables y No Pesables` (03:40) — Control de stock por proveedor y trazabilidad por pedido en depósito
 - **Stock negativo por proveedor:**
   - **BD (`packages/database/prisma/schema.prisma`, migración `20270102033500_supplier_allow_negative_stock`):** agregado `Supplier.allowNegativeStock Boolean @default(false)`.

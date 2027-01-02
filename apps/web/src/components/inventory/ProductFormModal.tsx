@@ -3,13 +3,14 @@
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers, Scale, Info,
+  Package, Upload, Crop, Trash2, X, Plus, Loader2, Link2, Layers, Scale, Info, ChevronDown,
 } from 'lucide-react';
 import { isProtectedSystemTag } from '@/lib/product-tags';
 import { TagIcon } from '@/components/ui/ProductTagBadge';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { CustomDatePicker } from '@/components/ui/CustomDatePicker';
 import QuickSupplierModal from '@/components/suppliers/QuickSupplierModal';
+import StorageLocationsModal from '@/components/inventory/StorageLocationsModal';
 import { ACTION_BTN } from '@/lib/color-system';
 import {
   computeDisplayPrice,
@@ -161,9 +162,13 @@ export default function ProductFormModal({
   }, [autoFocusName]);
 
   const [quickSupplierOpen, setQuickSupplierOpen] = useState(false);
+  const [storageLocsModalOpen, setStorageLocsModalOpen] = useState(false);
+  const [localStorageLocations, setLocalStorageLocations] = useState<string[] | null>(null);
+  const [scaleOptionsOpen, setScaleOptionsOpen] = useState(false);
   const [showPricingInfo, setShowPricingInfo] = useState(false);
   const [localSuppliers, setLocalSuppliers] = useState<Array<{ id: string; name: string }>>([]);
   const allSuppliers = [...suppliers, ...localSuppliers.filter((ls) => !suppliers.some((s) => s.id === ls.id))];
+  const availableLocations = localStorageLocations ?? (Array.isArray(tenant?.storageLocations) ? tenant.storageLocations : []);
 
   const scaleEnabled = Boolean(tenant?.weighingScaleEnabled);
   const unit = scaleEnabled ? (form.unit || 'u') : (form.unit === 'pz' ? 'pz' : 'u');
@@ -578,6 +583,73 @@ export default function ProductFormModal({
                 )}
               </div>
 
+              {/* Proveedor habitual + Ubicación en local / depósito (en Básico) */}
+              {itemMode !== 'SERVICE' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-medium text-ivory/55">Proveedor habitual</label>
+                      <button
+                        type="button"
+                        onClick={() => setQuickSupplierOpen(true)}
+                        className="text-[10px] font-semibold text-gold hover:underline"
+                      >
+                        + Nuevo proveedor
+                      </button>
+                    </div>
+                    {allSuppliers.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuickSupplierOpen(true)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-gold text-xs font-bold transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Cargar primer proveedor
+                      </button>
+                    ) : (
+                      <CustomSelect
+                        value={form.defaultSupplierId}
+                        onChange={(v) => setForm((f) => ({ ...f, defaultSupplierId: v }))}
+                        searchable={allSuppliers.length > 5}
+                        options={[
+                          { value: '', label: 'Sin proveedor asignado' },
+                          ...allSuppliers.map((s) => ({ value: s.id, label: s.name })),
+                        ]}
+                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-medium text-ivory/55">Ubicación en local / depósito</label>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setStorageLocsModalOpen(true)}
+                          className="text-[10px] font-semibold text-gold hover:underline"
+                        >
+                          Gestionar
+                        </button>
+                      )}
+                    </div>
+                    <CustomSelect
+                      value={form.storageLocation || ''}
+                      onChange={(v) => setForm((f) => ({ ...f, storageLocation: v }))}
+                      options={[
+                        { value: '', label: 'Sin ubicación asignada' },
+                        ...Array.from(
+                          new Set([
+                            ...availableLocations,
+                            ...(form.storageLocation ? [form.storageLocation] : []),
+                          ]),
+                        ).map((loc: string) => ({ value: loc, label: loc })),
+                      ]}
+                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Fila 3: Categorías */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -927,86 +999,31 @@ export default function ProductFormModal({
                   );
                 })()}
 
-                {/* Impuestos + Proveedor habitual */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  {isRI && (
-                    <div>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                        IVA incluido en precio
-                      </label>
-                      <CustomSelect
-                        value={form.ivaRate}
-                        onChange={(v) => setForm((f) => ({ ...f, ivaRate: v }))}
-                        options={[
-                          { value: 'IVA_21', label: '21% (General)' },
-                          { value: 'IVA_105', label: '10,5% (Reducida)' },
-                          { value: 'IVA_27', label: '27% (Servicios especiales)' },
-                          { value: 'IVA_0', label: '0% (Exento)' },
-                        ]}
-                        buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                      />
-                    </div>
-                  )}
-
-                  {itemMode !== 'INTERNAL' && (
-                    <div>
-                      <label className="block text-[11px] font-medium text-ivory/55 mb-1">
-                        Otros impuestos / tasas (%) <span className="text-ivory/30">(opc.)</span>
-                      </label>
-                      <DecimalInput
-                        min={0}
-                        max={80}
-                        step="0.5"
-                        value={extraTaxPct}
-                        onChange={(e) => setExtraTaxPct(e.target.value)}
-                        placeholder="Ej: 3 (IIBB)"
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 text-ivory text-xs tabular-nums rounded-xl px-3 py-2 outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      />
-                    </div>
-                  )}
-
-                  {itemMode !== 'SERVICE' && (
-                    <div className={!isRI && itemMode !== 'INTERNAL' ? 'sm:col-span-2' : ''}>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-medium text-ivory/55">Proveedor habitual</label>
-                        <button
-                          type="button"
-                          onClick={() => setQuickSupplierOpen(true)}
-                          className="text-[10px] font-semibold text-gold hover:underline"
-                        >
-                          + Nuevo proveedor
-                        </button>
-                      </div>
-                      {allSuppliers.length === 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setQuickSupplierOpen(true)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gold/12 hover:bg-gold/20 border border-gold/40 text-gold text-xs font-bold transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Cargar primer proveedor
-                        </button>
-                      ) : (
-                        <CustomSelect
-                          value={form.defaultSupplierId}
-                          onChange={(v) => setForm((f) => ({ ...f, defaultSupplierId: v }))}
-                          searchable={allSuppliers.length > 5}
-                          options={[
-                            { value: '', label: 'Sin proveedor asignado' },
-                            ...allSuppliers.map((s) => ({ value: s.id, label: s.name })),
-                          ]}
-                          buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
+                {/* IVA (solo Responsable Inscripto) */}
+                {isRI && (
+                  <div className="max-w-xs pt-1">
+                    <label className="block text-[11px] font-medium text-ivory/55 mb-1">
+                      IVA incluido en precio
+                    </label>
+                    <CustomSelect
+                      value={form.ivaRate}
+                      onChange={(v) => setForm((f) => ({ ...f, ivaRate: v }))}
+                      options={[
+                        { value: 'IVA_21', label: '21% (General)' },
+                        { value: 'IVA_105', label: '10,5% (Reducida)' },
+                        { value: 'IVA_27', label: '27% (Servicios especiales)' },
+                        { value: 'IVA_0', label: '0% (Exento)' },
+                      ]}
+                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
+                    />
+                  </div>
+                )}
 
                 {/* Resumen en vivo de ganancia neta */}
                 {itemMode !== 'INTERNAL' && !isWeighablePiece && netProfitAmount !== null && netMarginPct !== null && (
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-navy/70 border border-ivory/10 text-xs">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ivory/55 tabular-nums">
                       {isRI && ivaAmount > 0 && <span>IVA ({ivaRateNum}%): -{fmt(ivaAmount)}</span>}
-                      {extraTaxAmount > 0 && <span>Otros imp. ({extraTaxNum}%): -{fmt(extraTaxAmount)}</span>}
                       <span>Costo: -{fmt(costNum)}</span>
                     </div>
                     <div className={`font-bold tabular-nums ${netProfitAmount >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
@@ -1016,144 +1033,82 @@ export default function ProductFormModal({
                 )}
               </div>
 
-              {/* Opciones de balanza / PLU / exhibición (solo si está habilitada en Configuración y la unidad no es 'u') */}
+              {/* Opciones de balanza / PLU / exhibición (desplegable opcional cerrado por defecto) */}
               {scaleEnabled && isFractionalUnit && itemMode === 'PRODUCT' && (
-                <div className="rounded-xl border border-ivory/10 p-3.5 space-y-2.5 bg-white/[0.02]">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="rounded-xl border border-ivory/15 bg-white/[0.02] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setScaleOptionsOpen((v) => !v)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-white/[0.03] transition-colors text-left"
+                  >
                     <span className="text-xs font-semibold text-ivory flex items-center gap-1.5">
-                      <Scale className="w-3.5 h-3.5 text-gold" />
+                      <Scale className="w-3.5 h-3.5 text-gold shrink-0" />
                       Balanza y exhibición por {unit}
                     </span>
-                    <span className="text-[10px] text-ivory/45">Opcional</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-ivory/10">
-                    <div>
-                      <label className="block text-[10px] text-ivory/50 mb-1">PLU balanza (5 díg.)</label>
-                      <input
-                        value={form.scalePlu}
-                        onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-                        placeholder="00123"
-                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-mono text-ivory outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] text-ivory/50 mb-1">Mostrar en tienda por</label>
-                      <DecimalInput
-                        min="0"
-                        step="any"
-                        value={form.priceDisplayQty}
-                        onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
-                        placeholder="Ej: 100"
-                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
-                      <CustomSelect
-                        value={form.priceDisplayUnit}
-                        onChange={(v) => setForm((f) => ({ ...f, priceDisplayUnit: v as DisplayWeightUnit }))}
-                        options={getCompatibleDisplayUnits(form.unit).map((opt) => ({
-                          value: opt.value,
-                          label: opt.label,
-                        }))}
-                        buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg !border-ivory/15"
-                      />
-                    </div>
-                    {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
-                      <div className="col-span-full text-[11px] text-gold tabular-nums">
-                        Vista en tienda: {fmt(computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).displayPrice)} / {computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).unitLabel}
+                    <span className="inline-flex items-center gap-1.5 text-[10px] text-ivory/50">
+                      <span>Opcional</span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${scaleOptionsOpen ? 'rotate-180' : ''}`} />
+                    </span>
+                  </button>
+                  {scaleOptionsOpen && (
+                    <div className="px-3.5 pb-3.5 pt-2.5 border-t border-ivory/10 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-1">PLU balanza (5 díg.)</label>
+                          <input
+                            value={form.scalePlu}
+                            onChange={(e) => setForm((f) => ({ ...f, scalePlu: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+                            placeholder="00123"
+                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs font-mono text-ivory outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-1">Mostrar en tienda por</label>
+                          <DecimalInput
+                            min="0"
+                            step="any"
+                            value={form.priceDisplayQty}
+                            onChange={(e) => setForm((f) => ({ ...f, priceDisplayQty: e.target.value }))}
+                            placeholder="Ej: 100"
+                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-ivory/50 mb-1">Unidad vista</label>
+                          <CustomSelect
+                            value={form.priceDisplayUnit}
+                            onChange={(v) => setForm((f) => ({ ...f, priceDisplayUnit: v as DisplayWeightUnit }))}
+                            options={getCompatibleDisplayUnits(form.unit).map((opt) => ({
+                              value: opt.value,
+                              label: opt.label,
+                            }))}
+                            buttonClassName="!py-1.5 !px-2 !text-xs !rounded-lg !border-ivory/15"
+                          />
+                        </div>
+                        {Number.isFinite(priceNum) && priceNum > 0 && form.priceDisplayQty && (
+                          <div className="col-span-full text-[11px] text-gold tabular-nums">
+                            Vista en tienda: {fmt(computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).displayPrice)} / {computeDisplayPrice(priceNum, form.unit, form.priceDisplayQty, form.priceDisplayUnit).unitLabel}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
 
-                  {/* Cota máxima superior en Tienda Online */}
-                  <div className="pt-2.5 border-t border-ivory/10 space-y-2.5">
-                    <label className="flex items-start justify-between gap-3 cursor-pointer">
-                      <div>
-                        <span className="text-xs font-semibold text-ivory">Pieza pesable (precio /kg)</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDesiredMarginPct('');
-                          setForm((f) =>
-                            f.sellByPieceVariableWeight
-                              ? { ...f, unit: 'pz', sellByWeight: false, sellByPieceVariableWeight: false }
-                              : { ...f, unit: 'kg', sellByWeight: true, sellByPieceVariableWeight: true, price: '' },
-                          );
-                        }}
-                        className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 mt-0.5 ${
-                          form.sellByPieceVariableWeight ? 'bg-gold' : 'bg-white/15'
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-navy shadow transition-transform ${
-                            form.sellByPieceVariableWeight ? 'translate-x-5' : ''
-                          }`}
-                        />
-                      </button>
-                    </label>
-                    <div>
-                      <label className="block text-[10px] text-ivory/50 mb-1">Cota máxima superior en Tienda Online (g)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="10"
-                        inputMode="numeric"
-                        value={form.maxWeightMarginGrams}
-                        onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
-                        placeholder="Ej: 300 (+300g máx.)"
-                        className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Ubicación física dentro del local/depósito (siempre visible para productos físicos) */}
-              {itemMode !== 'SERVICE' && (
-                <div className="rounded-xl border border-ivory/10 p-3.5 bg-white/[0.02] space-y-2">
-                  <label className="block text-xs font-semibold text-ivory">Ubicación en local / depósito</label>
-                  {Array.isArray(tenant?.storageLocations) && tenant.storageLocations.length > 0 ? (
-                    <CustomSelect
-                      value={form.storageLocation || ''}
-                      onChange={(v) => setForm((f) => ({ ...f, storageLocation: v }))}
-                      options={[
-                        { value: '', label: 'Sin ubicación asignada' },
-                        ...tenant.storageLocations.map((loc: string) => ({ value: loc, label: loc })),
-                      ]}
-                      buttonClassName="!py-2 !px-3 !text-xs !rounded-xl !border-ivory/15"
-                    />
-                  ) : (
-                    <div className="space-y-1.5">
-                      <input
-                        type="text"
-                        value={form.storageLocation || ''}
-                        onChange={(e) => setForm((f) => ({ ...f, storageLocation: e.target.value }))}
-                        placeholder="Ej: Cámara, Secos, Depósito, Camión..."
-                        className="w-full bg-navy-light border border-ivory/15 focus:border-gold/50 rounded-xl px-3 py-2 text-xs text-ivory placeholder-ivory/30 outline-none"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {['Cámara', 'Secos', 'Depósito', 'Camión'].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setForm((f) => ({ ...f, storageLocation: preset }))}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition-colors ${
-                              form.storageLocation === preset
-                                ? 'bg-gold text-navy border-gold'
-                                : 'bg-white/5 border-ivory/15 text-ivory/60 hover:text-ivory'
-                            }`}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                      </div>
+                      {isWeighablePiece && (
+                        <div className="pt-2 border-t border-ivory/10">
+                          <label className="block text-[10px] text-ivory/50 mb-1">Cota máxima superior en Tienda Online (g)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="10"
+                            inputMode="numeric"
+                            value={form.maxWeightMarginGrams}
+                            onChange={(e) => setForm((f) => ({ ...f, maxWeightMarginGrams: e.target.value.replace(/\D/g, '') }))}
+                            placeholder="Ej: 300 (+300g máx.)"
+                            className="w-full bg-navy-light border border-ivory/15 rounded-lg px-2 py-1.5 text-xs text-ivory outline-none"
+                          />
+                        </div>
+                      )}
                     </div>
                   )}
-                  <p className="text-[10px] text-ivory/45">
-                    Sirve para filtrar tu inventario y agrupar las Hojas de Depósito (Pesables / No Pesables).
-                  </p>
                 </div>
               )}
             </div>
@@ -1225,6 +1180,19 @@ export default function ProductFormModal({
           onCreated={(sup) => {
             setLocalSuppliers((prev) => [...prev, { id: sup.id, name: sup.name }]);
             setForm((f) => ({ ...f, defaultSupplierId: sup.id }));
+          }}
+        />
+      )}
+
+      {storageLocsModalOpen && (
+        <StorageLocationsModal
+          currentValue={form.storageLocation || ''}
+          onClose={() => setStorageLocsModalOpen(false)}
+          onLocationsChanged={(locs, nextSelected) => {
+            setLocalStorageLocations(locs);
+            if (nextSelected !== undefined) {
+              setForm((f) => ({ ...f, storageLocation: nextSelected }));
+            }
           }}
         />
       )}

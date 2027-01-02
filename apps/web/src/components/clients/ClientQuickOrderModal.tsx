@@ -446,8 +446,8 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-      <div className="w-full max-w-3xl h-[90dvh] sm:h-[680px] max-h-[92dvh] bg-navy-light border border-gold/25 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4">
+      <div className="w-full h-[100dvh] max-h-[100dvh] rounded-none border-0 lg:max-w-3xl lg:h-[680px] lg:max-h-[92dvh] lg:rounded-2xl lg:border lg:border-gold/25 bg-navy-light shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3 border-b border-gold/15 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1">

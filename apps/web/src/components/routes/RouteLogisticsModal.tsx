@@ -1309,13 +1309,23 @@ export default function RouteLogisticsModal({
                     Cargá el peso total o sumá pieza por pieza (+ Sumar). Formato A4.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handlePrintLoadSheet(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
-                >
-                  <Printer className="w-3 h-3 text-gold" /> Imprimir A4
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handlePrintBoxLabels}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
+                    title="Imprimir etiquetas de cajas/bandejas para esta hoja"
+                  >
+                    <Tag className="w-3 h-3 text-gold" /> Etiquetas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintLoadSheet(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
+                  >
+                    <Printer className="w-3 h-3 text-gold" /> Imprimir A4
+                  </button>
+                </div>
               </div>
 
               {(() => {
@@ -1536,13 +1546,23 @@ export default function RouteLogisticsModal({
                     Tildá cada renglón a medida que preparás los artículos. Formato A4.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handlePrintLoadSheet(false)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
-                >
-                  <Printer className="w-3 h-3 text-gold" /> Imprimir A4
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handlePrintBoxLabels}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
+                    title="Imprimir etiquetas de cajas/bandejas para esta hoja"
+                  >
+                    <Tag className="w-3 h-3 text-gold" /> Etiquetas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePrintLoadSheet(false)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-semibold text-ivory shrink-0"
+                  >
+                    <Printer className="w-3 h-3 text-gold" /> Imprimir A4
+                  </button>
+                </div>
               </div>
               {(() => {
                 const flatNonWeighables = [...data.orders]
@@ -1669,21 +1689,32 @@ export default function RouteLogisticsModal({
                       </span>
                     </div>
                   </div>
-                  {isAdmin && (
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      disabled={confirmingVerification || !allPrepDone || !allVerifiedReadyToConfirm || allOrdersConfirmedInDb}
-                      onClick={() => void handleConfirmVerification()}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-[11px] font-extrabold disabled:opacity-40 transition-colors shrink-0"
+                      onClick={handlePrintBoxLabels}
+                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors shrink-0"
+                      title="Imprimir etiquetas de cajas/bandejas de toda la hoja"
                     >
-                      {confirmingVerification ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>{allOrdersConfirmedInDb ? 'Verificación confirmada' : 'Confirmar y habilitar Hoja de Ruta'}</span>
+                      <Tag className="w-3.5 h-3.5 text-gold shrink-0" />
+                      <span>Etiquetas</span>
                     </button>
-                  )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        disabled={confirmingVerification || !allPrepDone || !allVerifiedReadyToConfirm || allOrdersConfirmedInDb}
+                        onClick={() => void handleConfirmVerification()}
+                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-navy text-[11px] font-extrabold disabled:opacity-40 transition-colors shrink-0"
+                      >
+                        {confirmingVerification ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>{allOrdersConfirmedInDb ? 'Verificación confirmada' : 'Confirmar y habilitar Hoja de Ruta'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {!allPrepDone && isAdmin && (
@@ -1735,7 +1766,17 @@ export default function RouteLogisticsModal({
                               )}
                             </div>
                           </div>
-                          <span className="text-sm font-black text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handlePrintSingleBoxLabel(order)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-ivory/15 text-[10px] font-semibold text-ivory/80 hover:text-ivory"
+                              title="Imprimir etiqueta de este pedido"
+                            >
+                              <Tag className="w-3 h-3 text-gold shrink-0" /> Etiqueta
+                            </button>
+                            <span className="text-sm font-black text-ivory tabular-nums shrink-0">{fmtARS(order.total)}</span>
+                          </div>
                         </div>
 
                         {/* Productos tabeados (indentados) respecto del pedido */}
@@ -2173,9 +2214,23 @@ export default function RouteLogisticsModal({
                     </span>
                   </div>
                 </div>
-                <span className="text-[11px] font-extrabold text-gold tabular-nums">
-                  Total: {fmtARS(data.orders.reduce((s, o) => s + o.total, 0))}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-extrabold text-gold tabular-nums">
+                    Total: {fmtARS(data.orders.reduce((s, o) => s + o.total, 0))}
+                  </span>
+                  {isAdmin && selectedBatch && selectedBatch.status !== 'CANCELLED' && (
+                    <button
+                      type="button"
+                      disabled={cancellingBatch}
+                      onClick={() => void handleCancelBatch()}
+                      className="p-1 rounded-md bg-red-500/10 hover:bg-red-500/15 border border-red-500/30 text-red-400 transition-colors disabled:opacity-50"
+                      title="Cancelar hoja (doble confirmación)"
+                      aria-label="Cancelar hoja"
+                    >
+                      {cancellingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {!allOrdersReadyForRoute && isAdmin && (
@@ -2187,61 +2242,30 @@ export default function RouteLogisticsModal({
                 </div>
               )}
 
-              {/* Barra centrada y responsive de acciones de Hoja de Ruta */}
+              {/* Barra simplificada: solo Imprimir A4 + Importar hoja */}
               {(() => {
                 const batchMeta = data.batch ?? selectedBatch;
                 const hasSheet = Boolean(batchMeta?.hasCompletedSheet);
                 return (
-                  <div className="px-3 py-2.5 border-b border-ivory/10 bg-white/[0.02] space-y-2">
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-center gap-1.5">
+                  <div className="px-3 py-2 border-b border-ivory/10 bg-white/[0.02] space-y-2">
+                    <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-center gap-2">
                       <button
                         type="button"
                         onClick={handlePrintFullRouteSheet}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
                       >
                         <Printer className="w-3.5 h-3.5 text-gold shrink-0" />
                         <span>Imprimir A4</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handlePrintBoxLabels}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory transition-colors"
-                      >
-                        <Tag className="w-3.5 h-3.5 text-ivory/70 shrink-0" />
-                        <span>Etiquetas</span>
                       </button>
                       {selectedBatch && (
                         <button
                           type="button"
                           disabled={uploadingSheet}
                           onClick={() => fileInputRef.current?.click()}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-[11px] font-bold text-gold transition-colors disabled:opacity-50"
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gold/15 hover:bg-gold/25 border border-gold/35 text-[11px] font-bold text-gold transition-colors disabled:opacity-50"
                         >
                           {uploadingSheet ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 shrink-0" />}
-                          <span>{hasSheet ? 'Cambiar hoja' : 'Subir hoja'}</span>
-                        </button>
-                      )}
-                      {isAdmin && selectedBatch && selectedBatch.status !== 'CLOSED' && (
-                        <button
-                          type="button"
-                          disabled={closingBatch}
-                          onClick={() => void handleCloseBatch()}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-ivory/15 text-[11px] font-bold text-ivory/80 hover:text-ivory disabled:opacity-50"
-                        >
-                          {closingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Archive className="w-3.5 h-3.5 text-gold shrink-0" />}
-                          <span>Cerrar hoja</span>
-                        </button>
-                      )}
-                      {isAdmin && selectedBatch && selectedBatch.status !== 'CANCELLED' && (
-                        <button
-                          type="button"
-                          disabled={cancellingBatch}
-                          onClick={() => void handleCancelBatch()}
-                          className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/15 border border-red-500/30 text-[11px] font-bold text-red-400 transition-colors disabled:opacity-50"
-                          title="Cancela esta hoja y sus pedidos, reponiendo stock y archivándola en Historial (requiere doble confirmación)"
-                        >
-                          {cancellingBatch ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5 shrink-0" />}
-                          <span>Cancelar hoja</span>
+                          <span>{hasSheet ? 'Cambiar hoja' : 'Importar hoja'}</span>
                         </button>
                       )}
                     </div>
@@ -2399,58 +2423,38 @@ export default function RouteLogisticsModal({
                         })}
                       </div>
 
-                      {/* Pie compacto: Informar cobro (plegable) + Historial + Etiqueta */}
-                      <div className="px-3 py-1.5 bg-navy-light/30 border-t border-ivory/10 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center flex-wrap gap-2">
-                          {selectedBatch && (
-                            <button
-                              type="button"
-                              onClick={() => setOpenReportOrderId((prev) => (prev === order.id ? null : order.id))}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold transition-colors ${
-                                order.driverCollectionReport
-                                  ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
-                                  : openReportOrderId === order.id
-                                    ? 'bg-gold text-navy border-gold'
-                                    : 'bg-gold/15 hover:bg-gold/25 border-gold/35 text-gold'
-                              }`}
-                            >
-                              <DollarSign className="w-3 h-3 shrink-0" />
-                              {order.driverCollectionReport ? (
-                                <span>
-                                  Informado:{' '}
-                                  {order.driverCollectionReport.mode === 'FULL'
-                                    ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transf.' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
-                                    : order.driverCollectionReport.mode === 'PARTIAL'
-                                      ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
-                                      : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
-                                        ? 'Cta. Cte.'
-                                        : 'Sin cobrar'}
-                                </span>
-                              ) : (
-                                <span>{openReportOrderId === order.id ? 'Ocultar cobro' : 'Informar cobro'}</span>
-                              )}
-                            </button>
-                          )}
-                          {order.auditHistory.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setExpandedHistoryId((prev) => (prev === order.id ? null : order.id))}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-ivory/55 hover:text-ivory"
-                            >
-                              <History className="w-3 h-3" />
-                              Historial ({order.auditHistory.length})
-                            </button>
-                          )}
+                      {/* Pie limpio: únicamente Informar cobro */}
+                      {selectedBatch && (
+                        <div className="px-3 py-1.5 bg-navy-light/30 border-t border-ivory/10 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setOpenReportOrderId((prev) => (prev === order.id ? null : order.id))}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[10px] font-bold transition-colors ${
+                              order.driverCollectionReport
+                                ? 'bg-sky-500/15 border-sky-500/35 text-sky-400'
+                                : openReportOrderId === order.id
+                                  ? 'bg-gold text-navy border-gold'
+                                  : 'bg-gold/15 hover:bg-gold/25 border-gold/35 text-gold'
+                            }`}
+                          >
+                            <DollarSign className="w-3 h-3 shrink-0" />
+                            {order.driverCollectionReport ? (
+                              <span>
+                                Informado:{' '}
+                                {order.driverCollectionReport.mode === 'FULL'
+                                  ? (order.driverCollectionReport.method === 'TRANSFER' ? 'Transf.' : order.driverCollectionReport.method === 'CARD' ? 'Tarjeta' : 'Efectivo')
+                                  : order.driverCollectionReport.mode === 'PARTIAL'
+                                    ? `Parcial ${order.driverCollectionReport.amount ? fmtARS(order.driverCollectionReport.amount) : ''}`
+                                    : order.driverCollectionReport.mode === 'CREDIT_ACCOUNT'
+                                      ? 'Cta. Cte.'
+                                      : 'Sin cobrar'}
+                              </span>
+                            ) : (
+                              <span>{openReportOrderId === order.id ? 'Ocultar cobro' : 'Informar cobro'}</span>
+                            )}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handlePrintSingleBoxLabel(order)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 border border-ivory/15 text-[10px] font-semibold text-ivory/80 hover:text-ivory"
-                          title="Imprimir etiqueta de bandeja/caja"
-                        >
-                          <Tag className="w-3 h-3 shrink-0" /> Etiqueta
-                        </button>
-                      </div>
+                      )}
 
                       {/* Formulario plegable de cobranza del repartidor (solo se abre al tocar "Informar cobro") */}
                       {selectedBatch && openReportOrderId === order.id && (

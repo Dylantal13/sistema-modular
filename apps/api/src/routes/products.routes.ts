@@ -448,6 +448,114 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// ── Gestión de Ubicaciones en local / depósito (desde Inventario) ──────────
+// GET /api/products/storage-locations/usage
+router.get('/storage-locations/usage', async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const [tenant, grouped] = await Promise.all([
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { storageLocations: true } }),
+      prisma.product.groupBy({
+        by: ['storageLocation'],
+        where: { tenantId, deletedAt: null, storageLocation: { not: null } },
+        _count: { id: true },
+      }),
+    ]);
+    const counts: Record<string, number> = {};
+    for (const g of grouped) {
+      const name = (g.storageLocation ?? '').trim();
+      if (name) counts[name] = (counts[name] ?? 0) + g._count.id;
+    }
+    const base = Array.isArray(tenant?.storageLocations) ? tenant.storageLocations.map((s) => s.trim()).filter(Boolean) : [];
+    const locations = Array.from(new Set([...base, ...Object.keys(counts)]));
+    res.json({ locations, counts });
+  } catch (err) {
+    console.error('[GET /api/products/storage-locations/usage]', err);
+    res.status(500).json({ error: 'No se pudieron cargar las ubicaciones' });
+  }
+});
+
+// POST /api/products/storage-locations/add
+router.post('/storage-locations/add', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const parsed = z.object({ name: z.string().trim().min(1).max(40) }).parse(req.body);
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { storageLocations: true } });
+    const current = Array.isArray(tenant?.storageLocations) ? tenant.storageLocations : [];
+    const next = Array.from(new Set([...current.map((s) => s.trim()).filter(Boolean), parsed.name]));
+    await prisma.tenant.update({ where: { id: tenantId }, data: { storageLocations: next } });
+    res.json({ locations: next });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Nombre de ubicación inválido' }); return; }
+    console.error('[POST /api/products/storage-locations/add]', err);
+    res.status(500).json({ error: 'No se pudo agregar la ubicación' });
+  }
+});
+
+// POST /api/products/storage-locations/rename
+router.post('/storage-locations/rename', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const parsed = z.object({
+      from: z.string().trim().min(1).max(40),
+      to: z.string().trim().min(1).max(40),
+    }).parse(req.body);
+
+    const next = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { storageLocations: true } });
+      const current = Array.isArray(tenant?.storageLocations) ? tenant.storageLocations : [];
+      const mapped = current.map((s) => (s.trim() === parsed.from ? parsed.to : s.trim())).filter(Boolean);
+      if (!mapped.includes(parsed.to)) mapped.push(parsed.to);
+      const uniqueNext = Array.from(new Set(mapped));
+      await tx.tenant.update({ where: { id: tenantId }, data: { storageLocations: uniqueNext } });
+      await tx.product.updateMany({
+        where: { tenantId, deletedAt: null, storageLocation: parsed.from },
+        data: { storageLocation: parsed.to },
+      });
+      return uniqueNext;
+    });
+    res.json({ locations: next });
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos de renombre inválidos' }); return; }
+    console.error('[POST /api/products/storage-locations/rename]', err);
+    res.status(500).json({ error: 'No se pudo renombrar la ubicación' });
+  }
+});
+
+// POST /api/products/storage-locations/delete
+router.post('/storage-locations/delete', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { tenantId } = req.user!;
+    const parsed = z.object({
+      location: z.string().trim().min(1).max(40),
+      replacement: z.string().trim().max(40).nullable().optional(),
+    }).parse(req.body);
+
+    const replacementClean = parsed.replacement && parsed.replacement.trim() && parsed.replacement.trim() !== parsed.location
+      ? parsed.replacement.trim()
+      : null;
+
+    const result = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({ where: { id: tenantId }, select: { storageLocations: true } });
+      const current = Array.isArray(tenant?.storageLocations) ? tenant.storageLocations : [];
+      const filtered = current.map((s) => s.trim()).filter((s) => Boolean(s) && s !== parsed.location);
+      if (replacementClean && !filtered.includes(replacementClean)) filtered.push(replacementClean);
+      const uniqueNext = Array.from(new Set(filtered));
+      await tx.tenant.update({ where: { id: tenantId }, data: { storageLocations: uniqueNext } });
+      const updated = await tx.product.updateMany({
+        where: { tenantId, deletedAt: null, storageLocation: parsed.location },
+        data: { storageLocation: replacementClean },
+      });
+      return { locations: uniqueNext, updatedProducts: updated.count };
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
+    console.error('[POST /api/products/storage-locations/delete]', err);
+    res.status(500).json({ error: 'No se pudo eliminar la ubicación' });
+  }
+});
+
 // GET /api/products/:id
 router.get('/:id', async (req: Request, res: Response) => {
   try {
@@ -1105,7 +1213,6 @@ router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) =>
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });
-
 
 // GET /api/products/:id/recipe — Obtener receta / escandallo + costo y margen
 router.get('/:id/recipe', async (req: Request, res: Response) => {
