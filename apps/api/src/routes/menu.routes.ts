@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 import { tenantGuard } from '../middleware/tenant.middleware';
 import { sendWhatsAppMessage, isStoreWhatsappUnlocked } from '../services/whatsapp.service';
 import { realtimeBus } from '../lib/realtime';
@@ -1472,7 +1472,7 @@ router.get('/items', async (req: Request, res: Response) => {
 });
 
 // PATCH /api/menu/sort-mode — Cambiar modo de orden de la Carta (CUSTOM | PRICE_ASC)
-router.patch('/sort-mode', async (req: Request, res: Response) => {
+router.patch('/sort-mode', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const { sortMode } = z.object({
@@ -1493,7 +1493,7 @@ router.patch('/sort-mode', async (req: Request, res: Response) => {
 });
 
 // PATCH /api/menu/items/reorder — Guardar orden personalizado de productos en la Carta
-router.patch('/items/reorder', async (req: Request, res: Response) => {
+router.patch('/items/reorder', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const { orderedIds } = z.object({
@@ -1523,7 +1523,7 @@ router.patch('/items/reorder', async (req: Request, res: Response) => {
 });
 
 // PATCH /api/menu/categories/reorder — Guardar orden de categorías en la Carta
-router.patch('/categories/reorder', async (req: Request, res: Response) => {
+router.patch('/categories/reorder', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const { orderedIds } = z.object({
@@ -1549,7 +1549,7 @@ router.patch('/categories/reorder', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/menu/categories/:id — Eliminar categoría de Carta Digital (los platos quedan sin categoría o promueven su categoría adicional)
-router.delete('/categories/:id', async (req: Request, res: Response) => {
+router.delete('/categories/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const catId = req.params.id;
@@ -1622,7 +1622,7 @@ router.delete('/categories/:id', async (req: Request, res: Response) => {
 });
 
 // POST /api/menu/items — Crear plato en la Carta (categoría opcional)
-router.post('/items', async (req: Request, res: Response) => {
+router.post('/items', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const data = menuItemSchema.parse(req.body);
@@ -1702,7 +1702,7 @@ router.post('/items', async (req: Request, res: Response) => {
 });
 
 // POST /api/menu/items/import — Importación masiva inteligente de platos para Carta Digital QR
-router.post('/items/import', async (req: Request, res: Response) => {
+router.post('/items/import', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const rowSchema = z.object({
@@ -1819,7 +1819,7 @@ router.post('/items/import', async (req: Request, res: Response) => {
 });
 
 // PATCH /api/menu/items/:id — Editar plato / foto / disponibilidad
-router.patch('/items/:id', async (req: Request, res: Response) => {
+router.patch('/items/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     const existing = await prisma.product.findFirst({ where: { id: req.params.id, tenantId, scope: 'MENU', deletedAt: null } });
@@ -1924,7 +1924,7 @@ router.patch('/items/:id', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/menu/items/:id — Eliminar plato de la Carta
-router.delete('/items/:id', async (req: Request, res: Response) => {
+router.delete('/items/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
     await prisma.product.updateMany({
@@ -2285,6 +2285,30 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
     });
     if (!existing) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
 
+    // Bloquear reapertura de un pedido ya cancelado
+    if (existing.status === 'CANCELLED' && status !== 'CANCELLED') {
+      res.status(409).json({ error: 'Un pedido cancelado no puede reabrirse. Creá un pedido nuevo.' });
+      return;
+    }
+    // Solo Admin puede cancelar un pedido
+    if (status === 'CANCELLED' && req.user?.role !== 'ADMIN' && req.user?.role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede cancelar pedidos.' });
+      return;
+    }
+    // Si tiene venta facturada en ARCA, impedir cancelación directa sin Nota de Crédito
+    if (status === 'CANCELLED' && existing.saleId) {
+      const linkedSaleCheck = await prisma.sale.findFirst({
+        where: { id: existing.saleId, tenantId, deletedAt: null },
+        select: { cae: true, invoiceStatus: true },
+      });
+      if (linkedSaleCheck?.cae || linkedSaleCheck?.invoiceStatus === 'ISSUED') {
+        res.status(409).json({
+          error: 'Este pedido ya tiene una Factura ARCA emitida. Emití primero una Nota de Crédito desde Facturación.',
+        });
+        return;
+      }
+    }
+
     let cancelledByName: string | undefined;
     if (status === 'CANCELLED') {
       const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
@@ -2311,13 +2335,34 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
                 notes: `${linkedSale.notes ? `${linkedSale.notes} · ` : ''}Anulada por cancelación de Pedido #${existing.orderNumber}${cancelReason?.trim() ? ` (${cancelReason.trim()})` : ''}`.slice(0, 480),
               },
             });
+            // Revertir cargos en Cuenta Corriente asociados a esta venta
+            const creditCharges = await tx.creditMovement.findMany({
+              where: { saleId: linkedSale.id, type: 'CHARGE' },
+              select: { creditAccountId: true, amount: true },
+            });
+            for (const ch of creditCharges) {
+              await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit_acc:${ch.creditAccountId}`}))`;
+              await tx.creditAccount.update({
+                where: { id: ch.creditAccountId },
+                data: { balance: { decrement: ch.amount } },
+              });
+              await tx.creditMovement.create({
+                data: {
+                  creditAccountId: ch.creditAccountId,
+                  type: 'PAYMENT',
+                  amount: ch.amount,
+                  saleId: linkedSale.id,
+                  description: `Reversión por cancelación de Pedido #${existing.orderNumber}`,
+                } as any,
+              });
+            }
             saleCancelled = true;
           }
         }
 
-        // Reponer stock atómicamente si el pedido ya había descontado stock (con o sin venta asociada)
+        // Reponer stock (y stockWeightKg en piezas pesadas) atómicamente si el pedido ya había descontado stock
         if (existing.stockDeducted) {
-          const orderItems = (existing.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null }>) || [];
+          const orderItems = (existing.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null; actualWeight?: number | null; sellByPieceVariableWeight?: boolean }>) || [];
           await restoreProductStockTx(
             tx,
             tenantId,
@@ -2328,6 +2373,14 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
                 quantity: Number(it.stockDeductionQty ?? it.pieceCount ?? it.quantity ?? 0),
               })),
           );
+          for (const it of orderItems) {
+            if (it.productId && it.sellByPieceVariableWeight && it.actualWeight != null && Number(it.actualWeight) > 0) {
+              await tx.product.updateMany({
+                where: { id: String(it.productId), tenantId, stockWeightKg: { not: null } },
+                data: { stockWeightKg: { increment: Math.round(Number(it.actualWeight) * 1000) / 1000 } },
+              });
+            }
+          }
         }
       }
 
@@ -2439,7 +2492,11 @@ router.patch('/orders/:id/status', async (req: Request, res: Response) => {
 // PATCH /api/menu/orders/:id — Modificar cantidades/ítems y notas de un pedido activo
 router.patch('/orders/:id', async (req: Request, res: Response) => {
   try {
-    const { tenantId, userId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
+    if (role !== 'ADMIN' && role !== 'FRANCHISE_ADMIN') {
+      res.status(403).json({ error: 'Solo el administrador puede modificar un pedido.' });
+      return;
+    }
     const existing = await prisma.menuOrder.findFirst({
       where: { id: req.params.id, tenantId },
     });
@@ -2450,6 +2507,10 @@ router.patch('/orders/:id', async (req: Request, res: Response) => {
     }
     if (existing.saleId || existing.status === 'DELIVERED') {
       res.status(409).json({ error: 'Este pedido ya fue cobrado o entregado y no se puede modificar' });
+      return;
+    }
+    if (existing.weighingStatus === 'CONFIRMED' || existing.weighingStatus === 'DISPATCHED') {
+      res.status(409).json({ error: 'Este pedido ya fue confirmado/despachado en Depósito y no se puede modificar' });
       return;
     }
 
@@ -2483,9 +2544,37 @@ router.patch('/orders/:id', async (req: Request, res: Response) => {
     const itemsSum = nextItems.reduce((acc, it) => acc + it.subtotal, 0);
     const deliveryFee = Number(existing.deliveryFee ?? 0);
     const nextTotal = Math.round((itemsSum + deliveryFee) * 100) / 100;
+    if (!(nextTotal > 0)) {
+      res.status(400).json({ error: 'El total del pedido modificado debe ser mayor a $0' });
+      return;
+    }
     const prevAudit = Array.isArray(existing.auditHistory) ? (existing.auditHistory as Array<Record<string, unknown>>) : [];
 
     const updated = await prisma.$transaction(async (tx) => {
+      if (existing.stockDeducted) {
+        const oldItems = (existing.items as Array<{ productId?: string; quantity?: number; pieceCount?: number | null; stockDeductionQty?: number | null }>) || [];
+        await restoreProductStockTx(
+          tx,
+          tenantId,
+          oldItems
+            .filter((it) => typeof it.productId === 'string' && it.productId.length > 0)
+            .map((it) => ({
+              productId: String(it.productId),
+              quantity: Number(it.stockDeductionQty ?? it.pieceCount ?? it.quantity ?? 0),
+            })),
+        );
+        await deductProductStockTx(
+          tx,
+          tenantId,
+          nextItems
+            .filter((it) => typeof it.productId === 'string' && it.productId.length > 0)
+            .map((it) => ({
+              productId: String(it.productId),
+              quantity: Number(it.pieceCount ?? it.quantity ?? 0),
+            })),
+        );
+      }
+
       const row = await tx.menuOrder.update({
         where: { id: existing.id },
         data: {
@@ -2682,6 +2771,18 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
           : 'CASH';
 
     const sale = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_collect:${tenantId}:${order.id}`}))`;
+      const freshOrder = await tx.menuOrder.findFirst({
+        where: { id: order.id, tenantId },
+        select: { id: true, saleId: true, status: true },
+      });
+      if (!freshOrder || freshOrder.status === 'CANCELLED') {
+        throw new Error('ORDER_CANCELLED');
+      }
+      if (freshOrder.saleId) {
+        throw new Error('ORDER_ALREADY_COLLECTED');
+      }
+
       const createdSale = await tx.sale.create({
         data: {
           tenantId,
@@ -2783,6 +2884,14 @@ router.post('/orders/:id/collect', async (req: Request, res: Response) => {
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: order.id, actorId: userId });
     res.status(201).json({ sale: { ...sale, total: Number(sale.total) } });
   } catch (err) {
+    if (err instanceof Error && err.message === 'ORDER_ALREADY_COLLECTED') {
+      res.status(409).json({ error: 'Este pedido ya fue cobrado concurrentemente' });
+      return;
+    }
+    if (err instanceof Error && err.message === 'ORDER_CANCELLED') {
+      res.status(409).json({ error: 'No se puede cobrar un pedido cancelado' });
+      return;
+    }
     console.error('[POST /api/menu/orders/:id/collect]', err);
     res.status(500).json({ error: 'No se pudo registrar el cobro del pedido' });
   }
@@ -2798,9 +2907,16 @@ router.delete('/orders/:id', async (req: Request, res: Response) => {
     }
     const order = await prisma.menuOrder.findFirst({
       where: { id: req.params.id, tenantId },
-      select: { id: true, orderNumber: true, status: true },
+      select: { id: true, orderNumber: true, status: true, saleId: true },
     });
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    const isDeletable = order.status === 'CANCELLED' || (order.status === 'DELIVERED' && Boolean(order.saleId));
+    if (!isDeletable) {
+      res.status(409).json({
+        error: 'Solo se pueden eliminar pedidos cancelados o finalizados (entregados y cobrados). Cancelá el pedido primero.',
+      });
+      return;
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.deliveryRouteStop.deleteMany({
@@ -2829,12 +2945,25 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
 
     const order = await prisma.menuOrder.findFirst({ where: { id: req.params.id, tenantId } });
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
-    if (order.saleId) { res.status(400).json({ error: 'Este pedido ya fue cobrado y registrado como venta' }); return; }
+    if (order.status === 'CANCELLED') { res.status(409).json({ error: 'No se puede cobrar un pedido cancelado' }); return; }
+    if (order.saleId) { res.status(409).json({ error: 'Este pedido ya fue cobrado y registrado como venta' }); return; }
 
     const items = (order.items as Array<{ productId: string; quantity: number; unitPrice: number; subtotal: number }>) || [];
     if (items.length === 0) { res.status(400).json({ error: 'El pedido no tiene productos' }); return; }
 
     const sale = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_collect:${tenantId}:${order.id}`}))`;
+      const freshOrder = await tx.menuOrder.findFirst({
+        where: { id: order.id, tenantId },
+        select: { saleId: true, status: true },
+      });
+      if (!freshOrder || freshOrder.status === 'CANCELLED') {
+        throw new Error('ORDER_CANCELLED');
+      }
+      if (freshOrder.saleId) {
+        throw new Error('ORDER_ALREADY_COLLECTED');
+      }
+
       const createdSale = await tx.sale.create({
         data: {
           tenantId,
@@ -2887,6 +3016,8 @@ router.post('/orders/:id/convert-sale', async (req: Request, res: Response) => {
 
     res.status(201).json({ ok: true, saleId: sale.id, orderId: order.id });
   } catch (err) {
+    if (err instanceof Error && err.message === 'ORDER_ALREADY_COLLECTED') { res.status(409).json({ error: 'Este pedido ya fue cobrado concurrentemente' }); return; }
+    if (err instanceof Error && err.message === 'ORDER_CANCELLED') { res.status(409).json({ error: 'No se puede cobrar un pedido cancelado' }); return; }
     if (err instanceof StockValidationError) { res.status(400).json({ error: err.message }); return; }
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos' }); return; }
     console.error('[Menu convert-sale]', err);

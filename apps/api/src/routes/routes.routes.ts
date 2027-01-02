@@ -647,6 +647,10 @@ router.patch('/deposit-batches/:batchId/orders/:orderId/driver-report', async (r
       include: { route: { select: { id: true, name: true, assignedUserId: true, depositUserIds: true } } },
     });
     if (!batch) { res.status(404).json({ error: 'Hoja no encontrada.' }); return; }
+    if (batch.status === 'CLOSED' || batch.status === 'CANCELLED') {
+      res.status(409).json({ error: 'Esta hoja ya está cerrada o cancelada y no admite cambios.' });
+      return;
+    }
     const roles = getRouteUserRoles(batch.route, userId, role);
     if (!roles.isAdmin && !roles.isDriver) {
       res.status(403).json({ error: 'Solo el repartidor asignado o el administrador pueden informar cobranza.' });
@@ -657,6 +661,22 @@ router.patch('/deposit-batches/:batchId/orders/:orderId/driver-report', async (r
       where: { id: req.params.orderId, tenantId, depositBatchId: batch.id },
     });
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado en esta hoja.' }); return; }
+    if (order.status === 'CANCELLED') {
+      res.status(409).json({ error: 'No se puede informar cobranza de un pedido cancelado.' });
+      return;
+    }
+    if (order.saleId) {
+      res.status(409).json({ error: 'Este pedido ya fue cobrado definitivamente.' });
+      return;
+    }
+    if (parsed.mode === 'PARTIAL') {
+      const amt = Number(parsed.amount ?? 0);
+      const orderTotal = Number(order.total);
+      if (!(amt > 0) || (orderTotal > 0 && amt >= orderTotal)) {
+        res.status(400).json({ error: `El monto del pago parcial debe ser mayor a $0 y menor al total ($${orderTotal}).` });
+        return;
+      }
+    }
 
     const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
     const nowIso = new Date().toISOString();
@@ -850,6 +870,21 @@ router.post('/', async (req: Request, res: Response) => {
     }
     const data = createRouteSchema.parse(req.body);
 
+    // Validar FKs multi-tenant (repartidor, depósito y lista de precios)
+    if (data.assignedUserId) {
+      const u = await prisma.user.findFirst({ where: { id: data.assignedUserId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!u) { res.status(400).json({ error: 'El repartidor seleccionado no pertenece a este comercio.' }); return; }
+    }
+    if (data.depositUserIds && data.depositUserIds.length > 0) {
+      const uniq = Array.from(new Set(data.depositUserIds));
+      const cnt = await prisma.user.count({ where: { id: { in: uniq }, tenantId, deletedAt: null } });
+      if (cnt !== uniq.length) { res.status(400).json({ error: 'Uno o más empleados de depósito no pertenecen a este comercio.' }); return; }
+    }
+    if (data.priceListId) {
+      const pl = await prisma.priceList.findFirst({ where: { id: data.priceListId, tenantId }, select: { id: true } });
+      if (!pl) { res.status(400).json({ error: 'La lista de precios seleccionada no pertenece a este comercio.' }); return; }
+    }
+
     const route = await prisma.deliveryRoute.create({
       data: {
         tenantId,
@@ -958,13 +993,30 @@ router.post('/:id/clone', async (req: Request, res: Response) => {
 // PATCH /api/routes/:id — Actualizar datos o estado de la ruta
 router.patch('/:id', async (req: Request, res: Response) => {
   try {
-    const { tenantId } = req.user!;
+    const { tenantId, role } = req.user!;
+    if (!isAdminRole(role)) {
+      res.status(403).json({ error: 'Solo los administradores pueden editar rutas.' });
+      return;
+    }
     const existing = await prisma.deliveryRoute.findFirst({
       where: { id: req.params.id, tenantId, deletedAt: null },
     });
     if (!existing) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
 
     const data = updateRouteSchema.parse(req.body);
+    if (data.assignedUserId) {
+      const u = await prisma.user.findFirst({ where: { id: data.assignedUserId, tenantId, deletedAt: null }, select: { id: true } });
+      if (!u) { res.status(400).json({ error: 'El repartidor seleccionado no pertenece a este comercio.' }); return; }
+    }
+    if (data.depositUserIds && data.depositUserIds.length > 0) {
+      const uniq = Array.from(new Set(data.depositUserIds));
+      const cnt = await prisma.user.count({ where: { id: { in: uniq }, tenantId, deletedAt: null } });
+      if (cnt !== uniq.length) { res.status(400).json({ error: 'Uno o más empleados de depósito no pertenecen a este comercio.' }); return; }
+    }
+    if (data.priceListId) {
+      const pl = await prisma.priceList.findFirst({ where: { id: data.priceListId, tenantId }, select: { id: true } });
+      if (!pl) { res.status(400).json({ error: 'La lista de precios seleccionada no pertenece a este comercio.' }); return; }
+    }
     const updated = await prisma.deliveryRoute.update({
       where: { id: existing.id },
       data: {
@@ -1327,10 +1379,10 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
       notes: z.string().trim().max(400).optional(),
     }).parse(req.body);
 
-    const productIds = parsed.items.map((i) => i.productId);
+    const uniqueProductIds = Array.from(new Set(parsed.items.map((i) => i.productId)));
     const [dbProducts, actor] = await Promise.all([
       prisma.product.findMany({
-        where: { id: { in: productIds }, tenantId, deletedAt: null },
+        where: { id: { in: uniqueProductIds }, tenantId, deletedAt: null },
         select: {
           id: true,
           name: true,
@@ -1343,7 +1395,18 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
       }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     ]);
+    if (dbProducts.length !== uniqueProductIds.length) {
+      res.status(400).json({ error: 'Uno o más productos no existen o fueron eliminados' });
+      return;
+    }
     const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+    for (const it of parsed.items) {
+      const prod = prodMap.get(it.productId)!;
+      if (!prod.sellByWeight && !prod.sellByPieceVariableWeight && !Number.isInteger(it.quantity)) {
+        res.status(400).json({ error: `La cantidad de "${prod.name}" debe ser un número entero` });
+        return;
+      }
+    }
 
     let hasWeighable = false;
     const orderItemsJson = parsed.items.map((it) => {
@@ -1376,9 +1439,14 @@ router.post('/:id/stops/:stopId/presale', async (req: Request, res: Response) =>
         storageLocation: prod?.storageLocation ?? null,
       };
     });
-    const total = orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0);
+    const total = Math.round(orderItemsJson.reduce((acc, it) => acc + it.subtotal, 0) * 100) / 100;
+    if (!(total > 0)) {
+      res.status(400).json({ error: 'No se puede registrar una preventa con importe $0.' });
+      return;
+    }
 
     const { order, updatedStop } = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_num:${tenantId}`}))`;
       const lastOrder = await tx.menuOrder.findFirst({
         where: { tenantId },
         orderBy: { orderNumber: 'desc' },
@@ -1456,8 +1524,11 @@ router.post('/:id/deposit-batches', async (req: Request, res: Response) => {
     if (!route) { res.status(404).json({ error: 'Ruta no encontrada.' }); return; }
 
     const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
-    const [pendingOrders, actor] = await Promise.all([
-      prisma.menuOrder.findMany({
+    const actor = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+
+    const txRes = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`deposit_batch:${tenantId}`}))`;
+      const pendingOrders = await tx.menuOrder.findMany({
         where: {
           tenantId,
           depositBatchId: null,
@@ -1468,16 +1539,9 @@ router.post('/:id/deposit-batches', async (req: Request, res: Response) => {
           ],
         },
         orderBy: { createdAt: 'asc' },
-      }),
-      prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
-    ]);
+      });
+      if (pendingOrders.length === 0) return null;
 
-    if (pendingOrders.length === 0) {
-      res.status(400).json({ error: 'No hay pedidos nuevos sin hoja en esta ruta.' });
-      return;
-    }
-
-    const batch = await prisma.$transaction(async (tx) => {
       const agg = await tx.depositBatch.aggregate({
         where: { tenantId },
         _max: { batchNumber: true },
@@ -1493,24 +1557,29 @@ router.post('/:id/deposit-batches', async (req: Request, res: Response) => {
         },
       });
       await tx.menuOrder.updateMany({
-        where: { id: { in: pendingOrders.map((o) => o.id) }, tenantId },
+        where: { id: { in: pendingOrders.map((o) => o.id) }, tenantId, depositBatchId: null },
         data: {
           depositBatchId: created.id,
           routeId: route.id,
           routeName: route.name,
         },
       });
-      return created;
+      return { batch: created, orderCount: pendingOrders.length };
     });
+
+    if (!txRes) {
+      res.status(400).json({ error: 'No hay pedidos nuevos sin hoja en esta ruta.' });
+      return;
+    }
 
     realtimeBus.publish(tenantId, 'kds:updated', { entityId: route.id, actorId: userId });
     res.status(201).json({
-      id: batch.id,
-      batchNumber: batch.batchNumber,
+      id: txRes.batch.id,
+      batchNumber: txRes.batch.batchNumber,
       routeId: route.id,
       routeName: route.name,
-      status: batch.status,
-      orderCount: pendingOrders.length,
+      status: txRes.batch.status,
+      orderCount: txRes.orderCount,
     });
   } catch (err) {
     console.error('[POST /api/routes/:id/deposit-batches]', err);
@@ -1900,7 +1969,7 @@ router.get('/:id/load-sheet', async (req: Request, res: Response) => {
 // PATCH /api/routes/:id/orders/:orderId/weigh — Cargar pesos reales en depósito y recalcular total en vivo
 router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) => {
   try {
-    const { tenantId, userId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
     const parsed = z.object({
       items: z.array(z.object({
         index: z.number().int().min(0),
@@ -1909,11 +1978,32 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
       })).min(1),
     }).parse(req.body);
 
-    const [order, actor] = await Promise.all([
+    const [route, order, actor] = await Promise.all([
+      prisma.deliveryRoute.findFirst({
+        where: { id: req.params.id, tenantId, deletedAt: null },
+        select: { id: true, assignedUserId: true, depositUserIds: true },
+      }),
       prisma.menuOrder.findFirst({ where: { id: req.params.orderId, tenantId } }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     ]);
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+    const rolesW = getRouteUserRoles(route, userId, role);
+    if (!rolesW.isAdmin && !rolesW.isDeposit) {
+      res.status(403).json({ error: 'Solo los empleados de depósito asignados o el administrador pueden cargar pesos.' });
+      return;
+    }
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    if (order.status === 'CANCELLED' || order.status === 'DELIVERED' || order.saleId) {
+      res.status(409).json({ error: 'No se pueden cargar pesos en un pedido cancelado, entregado o ya cobrado.' });
+      return;
+    }
+    if (order.depositBatchId) {
+      const b = await prisma.depositBatch.findFirst({ where: { id: order.depositBatchId, tenantId }, select: { status: true } });
+      if (b && b.status !== 'OPEN') {
+        res.status(409).json({ error: 'La Hoja de Depósito de este pedido ya fue cerrada o cancelada.' });
+        return;
+      }
+    }
 
     const existingHistoryW = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
     const weighSheetLocked = existingHistoryW.some(
@@ -2017,7 +2107,7 @@ router.patch('/:id/orders/:orderId/weigh', async (req: Request, res: Response) =
 // PATCH /api/routes/:id/orders/:orderId/prepare-items — Marcar ítems no pesables como preparados con trazabilidad por empleado
 router.patch('/:id/orders/:orderId/prepare-items', async (req: Request, res: Response) => {
   try {
-    const { tenantId, userId } = req.user!;
+    const { tenantId, userId, role } = req.user!;
     const parsed = z.object({
       items: z.array(z.object({
         index: z.number().int().min(0),
@@ -2025,11 +2115,32 @@ router.patch('/:id/orders/:orderId/prepare-items', async (req: Request, res: Res
       })).min(1),
     }).parse(req.body);
 
-    const [order, actor] = await Promise.all([
+    const [route, order, actor] = await Promise.all([
+      prisma.deliveryRoute.findFirst({
+        where: { id: req.params.id, tenantId, deletedAt: null },
+        select: { id: true, assignedUserId: true, depositUserIds: true },
+      }),
       prisma.menuOrder.findFirst({ where: { id: req.params.orderId, tenantId } }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     ]);
+    if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+    const rolesP = getRouteUserRoles(route, userId, role);
+    if (!rolesP.isAdmin && !rolesP.isDeposit) {
+      res.status(403).json({ error: 'Solo los empleados de depósito asignados o el administrador pueden marcar ítems preparados.' });
+      return;
+    }
     if (!order) { res.status(404).json({ error: 'Pedido no encontrado' }); return; }
+    if (order.status === 'CANCELLED' || order.status === 'DELIVERED' || order.saleId) {
+      res.status(409).json({ error: 'No se pueden modificar ítems en un pedido cancelado, entregado o ya cobrado.' });
+      return;
+    }
+    if (order.depositBatchId) {
+      const b = await prisma.depositBatch.findFirst({ where: { id: order.depositBatchId, tenantId }, select: { status: true } });
+      if (b && b.status !== 'OPEN') {
+        res.status(409).json({ error: 'La Hoja de Depósito de este pedido ya fue cerrada o cancelada.' });
+        return;
+      }
+    }
 
     const existingHistoryP = Array.isArray(order.auditHistory) ? (order.auditHistory as Array<Record<string, any>>) : [];
     const nonWeighSheetLocked = existingHistoryP.some(
@@ -2285,20 +2396,66 @@ router.post('/:id/confirm-load', async (req: Request, res: Response) => {
     });
     if (!route) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
 
+    const batchIdFilter = typeof req.body?.batchId === 'string' && req.body.batchId.trim()
+      ? req.body.batchId.trim()
+      : null;
+
     const stopOrderIds = route.stops.map((s) => s.orderId).filter((id): id is string => Boolean(id));
     const [orders, actor] = await Promise.all([
       prisma.menuOrder.findMany({
         where: {
           tenantId,
-          status: { not: 'CANCELLED' },
-          OR: [
-            { routeId: route.id },
-            ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
-          ],
+          status: { notIn: ['CANCELLED', 'DELIVERED'] },
+          ...(batchIdFilter
+            ? { depositBatchId: batchIdFilter }
+            : {
+                OR: [
+                  { routeId: route.id },
+                  ...(stopOrderIds.length > 0 ? [{ id: { in: stopOrderIds } }] : []),
+                ],
+              }),
         },
       }),
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     ]);
+
+    if (orders.length === 0) {
+      res.status(400).json({ error: 'No hay pedidos activos para confirmar en esta carga.' });
+      return;
+    }
+
+    // Validar que todos los ítems pesables tengan peso real y los no pesables estén preparados
+    const allPIds = new Set<string>();
+    for (const o of orders) {
+      const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      for (const it of items) if (typeof it.productId === 'string') allPIds.add(it.productId);
+    }
+    const dbProdsLoad = allPIds.size > 0
+      ? await prisma.product.findMany({
+          where: { tenantId, id: { in: Array.from(allPIds) } },
+          select: { id: true, sellByWeight: true, sellByPieceVariableWeight: true },
+        })
+      : [];
+    const prodMapLoad = new Map(dbProdsLoad.map((p) => [p.id, p]));
+    for (const o of orders) {
+      const items = Array.isArray(o.items) ? (o.items as Array<Record<string, any>>) : [];
+      for (const it of items) {
+        const prod = typeof it.productId === 'string' ? prodMapLoad.get(it.productId) : undefined;
+        const isWeigh = Boolean(it.sellByWeight || it.sellByPieceVariableWeight || prod?.sellByWeight || prod?.sellByPieceVariableWeight);
+        if (isWeigh && !(Number(it.actualWeight) > 0)) {
+          res.status(400).json({
+            error: `Falta cargar el peso real de "${it.name ?? 'un producto'}" en el Pedido #${String(o.orderNumber).padStart(3, '0')}.`,
+          });
+          return;
+        }
+        if (!isWeigh && !Boolean(it.prepared)) {
+          res.status(400).json({
+            error: `Falta marcar como preparado "${it.name ?? 'un producto'}" en el Pedido #${String(o.orderNumber).padStart(3, '0')}.`,
+          });
+          return;
+        }
+      }
+    }
 
     const now = new Date();
     const actorName = actor?.name ?? 'Administrador';
@@ -2630,6 +2787,17 @@ router.delete('/:id', async (req: Request, res: Response) => {
       where: { id: req.params.id, tenantId, deletedAt: null },
     });
     if (!existing) { res.status(404).json({ error: 'Ruta no encontrada' }); return; }
+
+    const activeBatches = await prisma.depositBatch.count({
+      where: { tenantId, routeId: existing.id, status: { in: ['OPEN', 'DISPATCHED'] } },
+    });
+    if (activeBatches > 0) {
+      res.status(409).json({
+        error: `No se puede eliminar la ruta porque tiene ${activeBatches} hoja(s) de depósito activa(s). Cerralas o cancelalas primero.`,
+      });
+      return;
+    }
+
     await prisma.deliveryRoute.update({
       where: { id: existing.id },
       data: { deletedAt: new Date() },

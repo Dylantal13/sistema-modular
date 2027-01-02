@@ -45,6 +45,16 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `fix(orders,routes,clients): Oleada 3 auditoría de casos borde — roles y FKs multi-tenant, máquina de estados en Pedidos/Depósito y locks atómicos` (04:49) — Blindaje completo de Pedidos, Rutas y Clientes
+- **Clientes y Pedidos directos (`apps/api/src/routes/clients.routes.ts`):**
+  - Validación de existencia de todos los productos, enteros obligatorios en productos por unidad, `pg_advisory_xact_lock` en `orderNumber` y `CreditAccount`, respeto estricto de política de stock negativo por proveedor (`deductProductStockTx`), validación multi-tenant de `defaultPriceListId`, y bloqueo (`409`) al eliminar clientes con deuda en Cuenta Corriente o pedidos abiertos/impagos.
+- **Pedidos y Menú (`apps/api/src/routes/menu.routes.ts`):**
+  - `requireAdmin` en endpoints de modificación de catálogo (`/items*`, `/categories*`, `/sort-mode`), bloqueo de reapertura de pedidos `CANCELLED`, bloqueo de cancelación sin Nota de Crédito si la venta tiene CAE ARCA, reversión de `CreditAccount` y `stockWeightKg` al cancelar pedidos, bloqueo de edición en pedidos `CONFIRMED`/`DISPATCHED` con reconciliación atómica de stock al editar, bloqueo de borrado de pedidos activos (`409`), y locks atómicos `pg_advisory_xact_lock` en `/collect` y `/convert-sale`.
+- **Rutas y Depósito (`apps/api/src/routes/routes.routes.ts`):**
+  - Validación de roles (`isAdmin`/`isDeposit`/`isDriver`) y FKs multi-tenant (`assignedUserId`, `depositUserIds`, `priceListId`), bloqueo de `weigh`, `prepare-items` y `driver-report` sobre pedidos cancelados/cobrados o lotes cerrados/cancelados, validación de monto parcial (`0 < amount < total`), validación de `$0` y enteros en `presale`, `pg_advisory_xact_lock` en generación de `deposit-batches`, validación completa de pesables/no pesables en `confirm-load` con filtro por `batchId`, y bloqueo (`409`) al eliminar rutas con hojas de depósito activas.
+- **Nuevo/Editar Pedido UI (`apps/web/src/components/clients/ClientQuickOrderModal.tsx`):** preservación de precios históricos al abrir edición sin sobreescritura automática al cargar listas, redondeo entero en productos no pesables y fórmula estimada de piezas pesables alineada con el backend.
+- **Archivos:** `apps/api/src/routes/clients.routes.ts`, `apps/api/src/routes/menu.routes.ts`, `apps/api/src/routes/routes.routes.ts`, `apps/web/src/components/clients/ClientQuickOrderModal.tsx`, `CHANGELOG.md`.
+
 ### `fix(pos,cash,returns,sync,purchases,inventory): Oleada 2 auditoría de casos borde — blindaje de Ventas/POS, Caja atómica, Devoluciones, Sync Offline, Recetas, Compras e Inventario` (04:38) — Integridad de stock, caja y transacciones
 - **Ventas/POS (`apps/api/src/routes/sales.routes.ts`):**
   - Exigido permiso `apply_discount` si un empleado aplica `surchargeAmount < 0`, reducida tolerancia de pagos mixtos a `\$0.05`, incluido `deliveryFee` en el total al enviar a Pedidos, lock atómico `pg_advisory_xact_lock` en `CreditAccount.balance` y numeración de pedidos/turnos (en zona horaria ART `-03:00`), endurecido `/pending-order` (`hasPOS`, existencia de productos y control de precios), y protegida `DELETE /api/sales/:id` contra ventas con devoluciones o emisión ARCA activa (revirtiendo también Cuenta Corriente, cola ARCA pendiente e insumos de recetas).

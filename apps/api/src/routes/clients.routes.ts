@@ -356,10 +356,10 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
       })).min(1),
     }).parse(req.body);
 
-    const productIds = parsed.items.map((i) => i.productId);
+    const uniqueProductIds = Array.from(new Set(parsed.items.map((i) => i.productId)));
     const [dbProducts, actor, existingClientStop, requestedRoute, tenantRow] = await Promise.all([
       prisma.product.findMany({
-        where: { id: { in: productIds }, tenantId, deletedAt: null },
+        where: { id: { in: uniqueProductIds }, tenantId, deletedAt: null },
         select: {
           id: true, name: true, unit: true, sellByWeight: true,
           sellByPieceVariableWeight: true, estimatedPieceWeight: true, storageLocation: true,
@@ -376,6 +376,18 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         : Promise.resolve(null),
       prisma.tenant.findUnique({ where: { id: tenantId }, select: { deliveryModes: true, deliveryConfig: true } }),
     ]);
+    if (dbProducts.length !== uniqueProductIds.length) {
+      res.status(400).json({ error: 'Uno o más productos no existen o fueron eliminados' });
+      return;
+    }
+    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
+    for (const it of parsed.items) {
+      const prod = prodMap.get(it.productId)!;
+      if (!prod.sellByWeight && !prod.sellByPieceVariableWeight && !Number.isInteger(it.quantity)) {
+        res.status(400).json({ error: `La cantidad de "${prod.name}" debe ser un número entero` });
+        return;
+      }
+    }
     // Si el cliente ya tiene una ruta asignada, siempre respetarla para evitar duplicados o conflictos en BD
     const route = existingClientStop?.route ?? requestedRoute ?? null;
     const delCfg = (tenantRow?.deliveryConfig as { deliveryEnabled?: boolean } | null) ?? null;
@@ -389,7 +401,6 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         : parsed.orderType === 'DELIVERY'
           ? (deliveryEnabled || Boolean(route) ? 'DELIVERY' : 'TAKEAWAY')
           : (deliveryEnabled || Boolean(route) ? 'DELIVERY' : 'TAKEAWAY');
-    const prodMap = new Map(dbProducts.map((p) => [p.id, p]));
 
     let hasWeighable = false;
     const orderItemsJson = parsed.items.map((it) => {
@@ -439,12 +450,21 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
 
     if (parsed.mode === 'ORDER') {
       const createdOrder = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_num:${tenantId}`}))`;
         const lastOrder = await tx.menuOrder.findFirst({
           where: { tenantId },
           orderBy: { orderNumber: 'desc' },
           select: { orderNumber: true },
         });
         const nextNum = (lastOrder?.orderNumber ?? 0) + 1;
+
+        // Descontar stock atómicamente respetando política de stock negativo por proveedor
+        await deductProductStockTx(
+          tx,
+          tenantId,
+          orderItemsJson.map((it) => ({ productId: it.productId, quantity: it.stockDeductionQty })),
+        );
+
         const order = await tx.menuOrder.create({
           data: {
             tenantId,
@@ -470,14 +490,6 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
             notes: parsed.notes || null,
           },
         });
-
-        // Descontar stock atómicamente al crear el pedido (en piezas para piezas pesables)
-        await deductProductStockTx(
-          tx,
-          tenantId,
-          orderItemsJson.map((it) => ({ productId: it.productId, quantity: it.stockDeductionQty })),
-          { allowNegativeForOffline: true },
-        );
 
         // Si el pedido pertenece a una ruta, crear la parada vinculada para que aparezca inmediatamente en Rutas
         if (route) {
@@ -535,13 +547,12 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
         include: { items: true },
       });
 
-      // Descontar stock
-      for (const it of orderItemsJson) {
-        await tx.product.updateMany({
-          where: { id: it.productId, tenantId, isService: false },
-          data: { stock: { decrement: it.quantity } },
-        });
-      }
+      // Descontar stock respetando política por proveedor
+      await deductProductStockTx(
+        tx,
+        tenantId,
+        orderItemsJson.map((it) => ({ productId: it.productId, quantity: it.stockDeductionQty })),
+      );
 
       // Si es Cuenta Corriente o pago parcial, imputar saldo pendiente a la Cuenta Corriente del cliente
       const paidNow = parsed.paymentMethod === 'CREDIT_ACCOUNT'
@@ -556,8 +567,8 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
             data: { tenantId, clientId: client.id, limit: 0, balance: 0 } as any,
           });
         }
-        const nextBalance = Math.round((Number(ca.balance) + pendingCredit) * 100) / 100;
-        await tx.creditAccount.update({ where: { id: ca.id }, data: { balance: nextBalance } as any });
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credit_acc:${ca.id}`}))`;
+        await tx.creditAccount.update({ where: { id: ca.id }, data: { balance: { increment: pendingCredit } } as any });
         await tx.creditMovement.create({
           data: {
             creditAccountId: ca.id,
@@ -580,6 +591,7 @@ router.post('/:id/direct-order', async (req: Request, res: Response) => {
     });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    if (err instanceof Error && err.name === 'StockValidationError') { res.status(422).json({ error: err.message }); return; }
     console.error('[POST /api/clients/:id/direct-order]', err);
     res.status(500).json({ error: 'No se pudo registrar la operación' });
   }
@@ -590,6 +602,10 @@ router.post('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = clientSchema.parse(req.body);
+    if (data.defaultPriceListId) {
+      const pl = await prisma.priceList.findFirst({ where: { id: data.defaultPriceListId, tenantId }, select: { id: true } });
+      if (!pl) { res.status(400).json({ error: 'La lista de precios seleccionada no pertenece a este comercio' }); return; }
+    }
     const phoneNorm = normalizePhone(data.phone);
     const client = await prisma.$transaction(async (tx) => {
       const customerCode = await generateNextCustomerCodeTx(tx, tenantId);
@@ -625,6 +641,10 @@ router.put('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId, userId } = req.user!;
     const data = clientSchema.partial().parse(req.body);
+    if (data.defaultPriceListId) {
+      const pl = await prisma.priceList.findFirst({ where: { id: data.defaultPriceListId, tenantId }, select: { id: true } });
+      if (!pl) { res.status(400).json({ error: 'La lista de precios seleccionada no pertenece a este comercio' }); return; }
+    }
     const updatePayload: Record<string, unknown> = { ...data };
     if (data.phone !== undefined) {
       updatePayload.phoneNormalized = normalizePhone(data.phone);
@@ -650,6 +670,32 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
     const { tenantId, userId } = req.user!;
     const existing = await prisma.client.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const [creditAcc, openOrdersCount] = await Promise.all([
+      prisma.creditAccount.findFirst({ where: { tenantId, clientId: existing.id }, select: { balance: true } }),
+      prisma.menuOrder.count({
+        where: {
+          tenantId,
+          clientId: existing.id,
+          OR: [
+            { status: { in: ['PENDING', 'PREPARING', 'READY'] } },
+            { status: 'DELIVERED', saleId: null },
+          ],
+        },
+      }),
+    ]);
+    if (creditAcc && Number(creditAcc.balance) > 0.01) {
+      res.status(409).json({
+        error: `No se puede eliminar al cliente porque tiene un saldo pendiente de $${Number(creditAcc.balance).toLocaleString('es-AR')} en Cuenta Corriente.`,
+      });
+      return;
+    }
+    if (openOrdersCount > 0) {
+      res.status(409).json({
+        error: `No se puede eliminar al cliente porque tiene ${openOrdersCount} pedido(s) activo(s) o pendiente(s) de cobro.`,
+      });
+      return;
+    }
 
     const [salesCount, appointmentsCount, subscriptionsCount, paymentsCount] = await Promise.all([
       prisma.sale.count({ where: { tenantId, recipientName: existing.name } }),
@@ -692,6 +738,32 @@ router.post('/:id/restore', requireAdmin, async (req: Request, res: Response) =>
     const { tenantId, userId } = req.user!;
     const existing = await prisma.client.findFirst({ where: { id: req.params.id, tenantId } });
     if (!existing) { res.status(404).json({ error: 'Cliente no encontrado' }); return; }
+
+    const [creditAcc, openOrdersCount] = await Promise.all([
+      prisma.creditAccount.findFirst({ where: { tenantId, clientId: existing.id }, select: { balance: true } }),
+      prisma.menuOrder.count({
+        where: {
+          tenantId,
+          clientId: existing.id,
+          OR: [
+            { status: { in: ['PENDING', 'PREPARING', 'READY'] } },
+            { status: 'DELIVERED', saleId: null },
+          ],
+        },
+      }),
+    ]);
+    if (creditAcc && Number(creditAcc.balance) > 0.01) {
+      res.status(409).json({
+        error: `No se puede eliminar al cliente porque tiene un saldo pendiente de $${Number(creditAcc.balance).toLocaleString('es-AR')} en Cuenta Corriente.`,
+      });
+      return;
+    }
+    if (openOrdersCount > 0) {
+      res.status(409).json({
+        error: `No se puede eliminar al cliente porque tiene ${openOrdersCount} pedido(s) activo(s) o pendiente(s) de cobro.`,
+      });
+      return;
+    }
     const restored = await prisma.client.update({
       where: { id: existing.id },
       data: { isActive: true, deletedAt: null },

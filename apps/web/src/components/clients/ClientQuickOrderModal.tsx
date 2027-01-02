@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Search, Plus, Minus, ShoppingBag, Printer, Loader2, CheckCircle2, Trash2, ArrowRight, ClipboardList, Package, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -267,7 +267,10 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
     return Math.round(baseForPct * (1 + Number(pl.adjustmentPct || 0) / 100));
   };
 
+  const priceListTouchedRef = useRef(false);
+
   useEffect(() => {
+    if (editingOrder && !priceListTouchedRef.current) return;
     setCart((prev) =>
       prev.map((row) => ({
         ...row,
@@ -307,7 +310,10 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
 
   const setProductQuantity = (p: LiteProduct, nextQty: number) => {
     const unitPrice = resolvePrice(p, priceListId);
-    const cleanQty = Number.isFinite(nextQty) ? Math.max(0, Math.round(nextQty * 1000) / 1000) : 0;
+    const isFractional = Boolean(p.sellByWeight || p.sellByPieceVariableWeight);
+    const cleanQty = Number.isFinite(nextQty)
+      ? Math.max(0, isFractional ? Math.round(nextQty * 1000) / 1000 : Math.round(nextQty))
+      : 0;
     setCart((prev) => {
       if (cleanQty <= 0) return prev.filter((r) => r.product.id !== p.id);
       const idx = prev.findIndex((r) => r.product.id === p.id);
@@ -342,7 +348,15 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
   };
 
   const total = useMemo(
-    () => cart.reduce((acc, r) => acc + r.quantity * r.unitPrice, 0),
+    () =>
+      cart.reduce((acc, r) => {
+        const estPerPiece =
+          r.product.sellByPieceVariableWeight && r.orderUnit !== 'kg' && r.product.estimatedPieceWeight
+            ? Number(r.product.estimatedPieceWeight)
+            : null;
+        const effectiveQty = estPerPiece && estPerPiece > 0 ? r.quantity * estPerPiece : r.quantity;
+        return acc + Math.round(effectiveQty * r.unitPrice * 100) / 100;
+      }, 0),
     [cart],
   );
 
@@ -548,7 +562,10 @@ export default function ClientQuickOrderModal({ client, lockedRoute, editingOrde
                   <div className="sm:w-48 shrink-0">
                     <CustomSelect
                       value={priceListId}
-                      onChange={setPriceListId}
+                      onChange={(v) => {
+                        priceListTouchedRef.current = true;
+                        setPriceListId(v);
+                      }}
                       options={[
                         { value: '', label: 'Costo' },
                         ...priceLists.map((pl) => ({ value: pl.id, label: pl.name })),
