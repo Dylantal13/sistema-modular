@@ -7,6 +7,7 @@ import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CustomSelect } from '@/components/ui/CustomSelect';
 import { DecimalInput } from '@/components/ui/DecimalInput';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 interface SaleMethod { total: number; count: number; }
 
@@ -68,7 +69,7 @@ const fmt = (n: string | number | null) =>
   n == null ? '—' : `$${Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function CajaPage() {
-  const { subscription } = useAuth();
+  const { subscription, tenant } = useAuth();
 
   const [openRegisters, setOpenRegisters] = useState<CashRegister[]>([]);
   const [selectedRegisterId, setSelectedRegisterId] = useState<string | null>(null);
@@ -176,6 +177,28 @@ export default function CajaPage() {
   // ── Close caja ────────────────────────────────────────────────────────────
   const handleClose = async () => {
     if (!register) return;
+    const warnings: string[] = [];
+    if (liveExpected !== null && liveExpected < 0) {
+      warnings.push(`El efectivo esperado en caja es negativo ($${liveExpected.toLocaleString('es-AR')}).`);
+    }
+    if (tenant?.operatesWithTables && subscription?.hasTables) {
+      try {
+        const { data: tablesData } = await api.get<Array<{ activeSession?: { id: string } | null }>>('/tables');
+        const openTablesCount = Array.isArray(tablesData) ? tablesData.filter((t) => Boolean(t.activeSession)).length : 0;
+        if (openTablesCount > 0) {
+          warnings.push(`Hay ${openTablesCount} mesa(s) abierta(s) sin cobrar en Salón.`);
+        }
+      } catch { /* ignorar si el módulo no responde */ }
+    }
+    if (warnings.length > 0) {
+      const ok = await confirmDialog({
+        title: '¿Cerrar caja de todas formas?',
+        message: `${warnings.join(' ')} ¿Confirmás el cierre de turno?`,
+        confirmLabel: 'Cerrar igual',
+        variant: 'default',
+      });
+      if (!ok) return;
+    }
     setSaving(true); setApiError(null);
     try {
       await api.post(`/caja/${register.id}/close`, { closingAmount: parseFloat(closeAmount) || 0, notes: closeNotes || undefined });
@@ -190,9 +213,19 @@ export default function CajaPage() {
   // ── Add movement ──────────────────────────────────────────────────────────
   const handleMovement = async () => {
     if (!register || !movModal) return;
+    const amt = parseFloat(movAmount) || 0;
+    if (movModal === 'OUT' && liveExpected !== null && liveExpected - amt < 0) {
+      const ok = await confirmDialog({
+        title: 'Efectivo en caja quedará negativo',
+        message: `Esta salida de $${amt.toLocaleString('es-AR')} dejará el efectivo esperado en -$${Math.abs(Math.round((liveExpected - amt) * 100) / 100).toLocaleString('es-AR')}. ¿Registrar igual?`,
+        confirmLabel: 'Registrar igual',
+        variant: 'default',
+      });
+      if (!ok) return;
+    }
     setSaving(true); setApiError(null);
     try {
-      await api.post(`/caja/${register.id}/movement`, { type: movModal, amount: parseFloat(movAmount) || 0, description: movDesc });
+      await api.post(`/caja/${register.id}/movement`, { type: movModal, amount: amt, description: movDesc });
       setMovModal(null); setMovAmount(''); setMovDesc('');
       toast.success(movModal === 'IN' ? 'Entrada registrada' : 'Salida registrada');
       load();

@@ -22,6 +22,7 @@ import {
 import type { PriceListItem } from '@/components/inventory/PriceListsModal';
 import type { VariantDraft } from '@/components/inventory/ProductVariantsEditor';
 import { DecimalInput } from '@/components/ui/DecimalInput';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 
 const ProductVariantsEditor = dynamic(
   () => import('@/components/inventory/ProductVariantsEditor'),
@@ -1163,7 +1164,22 @@ export default function ProductFormModal({
             ) : (
               <button
                 type="button"
-                onClick={onSave}
+                onClick={async () => {
+                  const warnings: string[] = [];
+                  if (!isWeighablePiece && itemMode !== 'INTERNAL' && hasPrice && hasCost && priceNum < costNum) {
+                    warnings.push(`El precio de venta ($${priceNum.toLocaleString('es-AR')}) es menor al costo ($${costNum.toLocaleString('es-AR')}).`);
+                  }
+                  if (warnings.length > 0) {
+                    const ok = await confirmDialog({
+                      title: 'Revisá los precios antes de guardar',
+                      message: `${warnings.join(' ')} ¿Querés guardar igual?`,
+                      confirmLabel: 'Guardar igual',
+                      variant: 'default',
+                    });
+                    if (!ok) return;
+                  }
+                  onSave();
+                }}
                 disabled={saving}
                 className={`flex items-center justify-center gap-1.5 px-5 py-2 text-xs font-semibold disabled:opacity-50 rounded-xl transition-colors ${ACTION_BTN.primary}`}
               >

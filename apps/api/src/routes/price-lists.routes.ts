@@ -406,7 +406,7 @@ router.post('/:id/import', requireAdmin, async (req: Request, res: Response) => 
   }
 });
 
-// DELETE /api/price-lists/:id — Eliminar lista de precios
+// DELETE /api/price-lists/:id — Eliminar lista de precios limpiando referencias huérfanas
 router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { tenantId } = req.user!;
@@ -415,8 +415,29 @@ router.delete('/:id', requireAdmin, async (req: Request, res: Response) => {
       res.status(404).json({ error: 'Lista de precios no encontrada' });
       return;
     }
-    await prisma.priceList.delete({ where: { id: existing.id } });
-    res.json({ deleted: true });
+    const cleaned = await prisma.$transaction(async (tx) => {
+      const [clientsCleared, routesCleared, stopsCleared] = await Promise.all([
+        tx.client.updateMany({
+          where: { tenantId, defaultPriceListId: existing.id },
+          data: { defaultPriceListId: null },
+        }),
+        tx.deliveryRoute.updateMany({
+          where: { tenantId, priceListId: existing.id },
+          data: { priceListId: null, priceListName: null },
+        }),
+        tx.deliveryRouteStop.updateMany({
+          where: { tenantId, priceListId: existing.id },
+          data: { priceListId: null, priceListName: null },
+        }),
+      ]);
+      await tx.priceList.delete({ where: { id: existing.id } });
+      return {
+        clientsCleared: clientsCleared.count,
+        routesCleared: routesCleared.count,
+        stopsCleared: stopsCleared.count,
+      };
+    });
+    res.json({ deleted: true, ...cleaned });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error al eliminar la lista de precios' });

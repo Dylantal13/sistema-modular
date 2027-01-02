@@ -501,24 +501,25 @@ router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) =
     });
     const data = schema.parse(req.body);
 
-    const payment = await prisma.$transaction(async (tx) => {
+    const { payment, overpaymentAmount } = await prisma.$transaction(async (tx) => {
       let cashMovementId: string | null = null;
       if (data.deductFromCash && data.method === 'CASH') {
         const openCash = await tx.cashRegister.findFirst({
           where: { tenantId, status: 'OPEN' },
           orderBy: { openedAt: 'desc' },
         });
-        if (openCash) {
-          const mov = await tx.cashMovement.create({
-            data: {
-              cashRegisterId: openCash.id,
-              type: 'OUT',
-              amount: data.amount,
-              description: `Pago a proveedor ${supplier.name}${data.notes ? ` · ${data.notes}` : ''}`,
-            },
-          });
-          cashMovementId = mov.id;
+        if (!openCash) {
+          throw new Error('NO_OPEN_CASH_REGISTER');
         }
+        const mov = await tx.cashMovement.create({
+          data: {
+            cashRegisterId: openCash.id,
+            type: 'OUT',
+            amount: data.amount,
+            description: `Pago a proveedor ${supplier.name}${data.notes ? ` · ${data.notes}` : ''}`,
+          },
+        });
+        cashMovementId = mov.id;
       }
 
       // Validar pertenencia de purchaseId al tenant y proveedor (evita IDOR cross-tenant)
@@ -573,12 +574,20 @@ router.post('/:id/payments', requireAdmin, async (req: Request, res: Response) =
         remainingToApply = Math.max(0, Math.round((remainingToApply - apply) * 100) / 100);
       }
 
-      return created;
+      return { payment: created, overpaymentAmount: remainingToApply };
     });
 
-    res.status(201).json(payment);
+    res.status(201).json({ ...payment, overpaymentAmount });
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Datos inválidos', details: err.errors }); return; }
+    if (err instanceof Error && err.message === 'NO_OPEN_CASH_REGISTER') {
+      res.status(400).json({ error: 'No hay ninguna caja abierta para descontar este pago en efectivo. Abrí una caja o desmarcá "Descontar de caja".' });
+      return;
+    }
+    if (err instanceof Error && (err.message.includes('no pertenece') || err.message.includes('concurrentemente'))) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
     console.error(err);
     res.status(500).json({ error: 'Error al registrar el pago' });
   }

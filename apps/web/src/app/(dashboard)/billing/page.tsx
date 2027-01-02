@@ -126,6 +126,17 @@ const PAYMENT_LABEL = {
   TRANSFER: 'Transferencia',
 } as const;
 
+function isValidArgentineCuitClient(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 11) return false;
+  const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+  let sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(digits[i]) * weights[i];
+  const mod = 11 - (sum % 11);
+  const check = mod === 11 ? 0 : mod === 10 ? 9 : mod;
+  return check === Number(digits[10]);
+}
+
 // ── PDF print helpers ───────────────────────────────────────────────────────────
 
 function fmtNum(n: number | string): string {
@@ -728,6 +739,13 @@ export default function BillingPage() {
       toast.error('Esta venta ya fue facturada en ARCA. No se puede emitir una segunda factura.');
       setAfipModal(null);
       return;
+    }
+    const cleanDoc = afipRecipientDoc.replace(/\D/g, '');
+    if (afipInvoiceType === 'AFIP_A' || afipRecipientDocType === '80') {
+      if (!cleanDoc || !isValidArgentineCuitClient(cleanDoc)) {
+        toast.error('El CUIT ingresado no es válido (verificá los 11 dígitos y el dígito verificador).');
+        return;
+      }
     }
     setAfipSaving(true);
     setEmittingSaleIds((prev) => ({ ...prev, [targetSale.id]: true }));

@@ -45,6 +45,15 @@ Documento vivo con el detalle de **cada push por día**, pensado para dar contex
 
 ## 2027-01-02
 
+### `fix(ux,billing,cash,inventory,suppliers): Oleada 4 auditoría de casos borde — confirmaciones suaves en Caja/Inventario, CUIT Módulo 11 en UI y limpieza en Proveedores/Listas de Precios` (04:55) — Protección ante errores operativos y limpieza de referencias
+- **Listas de Precios (`apps/api/src/routes/price-lists.routes.ts`):** `DELETE /api/price-lists/:id` limpia en transacción las referencias huérfanas en Clientes (`defaultPriceListId`), Rutas y Paradas (`priceListId` / `priceListName`) antes de eliminar la lista.
+- **Pagos a Proveedores (`apps/api/src/routes/suppliers.routes.ts`):** `POST /api/suppliers/:id/payments` devuelve `400` claro si se tilda `deductFromCash` en efectivo sin caja abierta (en vez de ignorarlo silenciosamente) y devuelve `overpaymentAmount` si el monto supera la deuda pendiente.
+- **Confirmaciones suaves en UI (`apps/web/src/app/(dashboard)/caja/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`):**
+  - **Caja:** confirmación explícita antes de cerrar turno si el efectivo esperado es negativo o si hay mesas abiertas en Salón, y antes de registrar una salida de caja que dejaría el saldo esperado negativo.
+  - **Inventario:** confirmación explícita antes de guardar un producto cuyo precio de venta es inferior al costo.
+  - **Facturación ARCA:** validación de CUIT argentino (Módulo 11) directo en el navegador antes de enviar Factura A o receptor con CUIT.
+- **Archivos:** `apps/api/src/routes/price-lists.routes.ts`, `apps/api/src/routes/suppliers.routes.ts`, `apps/web/src/app/(dashboard)/caja/page.tsx`, `apps/web/src/components/inventory/ProductFormModal.tsx`, `apps/web/src/app/(dashboard)/billing/page.tsx`, `CHANGELOG.md`.
+
 ### `fix(orders,routes,clients): Oleada 3 auditoría de casos borde — roles y FKs multi-tenant, máquina de estados en Pedidos/Depósito y locks atómicos` (04:49) — Blindaje completo de Pedidos, Rutas y Clientes
 - **Clientes y Pedidos directos (`apps/api/src/routes/clients.routes.ts`):**
   - Validación de existencia de todos los productos, enteros obligatorios en productos por unidad, `pg_advisory_xact_lock` en `orderNumber` y `CreditAccount`, respeto estricto de política de stock negativo por proveedor (`deductProductStockTx`), validación multi-tenant de `defaultPriceListId`, y bloqueo (`409`) al eliminar clientes con deuda en Cuenta Corriente o pedidos abiertos/impagos.
